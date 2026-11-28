@@ -1,7 +1,7 @@
 # WWE SmackDown vs. Raw 2008 — native PC, Linux & Steam Deck
 
 The Xbox 360 version of **WWE SmackDown vs. Raw 2008**, recompiled to run natively on Windows, Linux
-and the Steam Deck: no emulator, **60 fps**, up to **4K**.
+and the Steam Deck: no emulator, **60 fps**, up to **8K**.
 
 **The goal is simple: bring the game back so people can play it again, natively on PC at 60 fps.**
 It's the same game you remember, with no mods, roster changes or reworked gameplay: only what it needs
@@ -11,7 +11,7 @@ to run well on today's hardware.
 > disc. None of the disc's files are in this project or its downloads, and it does not condone
 > piracy: please buy the game.
 >
-> **Version 1.0, still updated.** Run into a problem?
+> **Version 3.0, still updated.** Run into a problem?
 > [Open an issue](https://github.com/nefariousjosiah/WWE-SVR2008-RECOMP/issues) with `game.log` from
 > the game's folder, your graphics card and a screenshot.
 
@@ -35,13 +35,27 @@ to run well on today's hardware.
   Direct3D 12 on Windows and Vulkan on Linux and the Steam Deck.
 - **60 fps,** using the game's own 60 fps mode so everything plays at the right speed.
 - **480p up to 8K:** Auto picks 1440p on 1080p and 1440p screens, 4K on 4K screens and 720p on the
-  Steam Deck; 480p helps weak graphics cards. The console's edge blur and its background blur (depth
-  of field) are off for a sharp image; both are settings.
+  Steam Deck and laptops' built-in graphics; 480p helps weak graphics cards. The console's edge blur
+  and its background blur (depth of field) are off for a sharp image; both are settings.
+- **Widescreen (experimental):** **Screen shape** 16:10, 21:9 or 32:9 fills the whole screen,
+  nothing stretched.
 - **Smooth on lower-end PCs too:** no first-time stutters, and a GTX 1060 with an i7-8700 holds 60 fps.
 - **Play in your language:** English, Español, Deutsch or Italiano. The disc has these translations,
   but the game only ever showed English.
 - **Updates from inside the game,** only when you choose to; your saves are kept and backed up.
 - **Controllers:** Xbox, PlayStation, Switch Pro and the Steam Deck's own.
+- **Keyboard and mouse:** your own keys, two for each button (mouse buttons too), and the mouse as
+  the right stick if you like, all set in the settings menu.
+- **Button prompts that match your controller:** PlayStation buttons for a DualShock 3, DualShock 4
+  or DualSense (Cross, Circle, Square, Triangle, L1/R1, L2/R2, START/SELECT and the sticks, this
+  port's own PS3-style drawings, and a DualShock 3 on the controls screens), your own keys drawn as
+  key caps for the keyboard (a mouse for mouse buttons and mouse look), Xbox buttons otherwise.
+  In the menus, loading tips and match prompts (finishers, reversals, submissions); they switch as
+  soon as you pick up the other one, or choose them in **Controls** > **Button prompts**.
+- **Skip the intros if you like:** the original intros stay on; **Intros** > **Skip to title
+  screen** starts the game at Press START.
+- **Unlock everything** if you'd rather just play: every superstar, arena, attire and move, as if
+  bought in the Shop.
 
 <p align="center">
   <img src="docs/settings-menu.png" width="420" alt="The in-game settings menu (F1, or Back + Start on a controller)">
@@ -69,9 +83,11 @@ ID `5E35F037`, about 7.8 GB).
 <details>
 <summary><b>Settings, controllers and keyboard</b></summary>
 
-- **The settings menu:** resolution (Auto, 480p, 720p, 1080p, 1440p, 4K, 8K), graphics API (Auto, Direct3D 12,
-  Vulkan), fullscreen or window, 60 or 30 fps, **Screen shape**, **Edge blur**, **Background blur**, FPS counter, sound, **Language**,
-  **Unlock everything**, keyboard controls, **Controllers**, CPU priority and updates. Saved in `svr2008.toml`.
+- **The settings menu:** resolution (Auto, 480p, 720p, 1080p, 1440p, 4K, 8K), graphics API (Auto,
+  Direct3D 12, Vulkan), fullscreen or window, 60 or 30 fps, **Screen shape**, **Edge blur**,
+  **Background blur**, FPS counter, sound, **Language**, **Unlock everything**, **Intros**,
+  **Controls** (button prompts, keyboard controls, controllers, keyboard and mouse setup), CPU
+  priority and updates. Saved in `svr2008.toml`.
 - **Language:** the game's text and menus in English, Español, Deutsch or Italiano (the commentary is
   English only, and the SvR 2008 disc has no French). Pick one and press A twice to restart straight
   into it.
@@ -81,14 +97,23 @@ ID `5E35F037`, about 7.8 GB).
 - **Screen shape (experimental):** 16:10 (Steam Deck, many laptops), 21:9 and 32:9 (ultrawide).
   The whole game fills the screen: matches, entrances and cutscenes show more of the arena, nothing
   stretched; menu backgrounds reach the edges while text and panels keep their shape.
+- **Controls:** **Button prompts** (**Auto** shows the buttons of what you're playing with, or
+  always **Xbox**, **PlayStation** or **Keyboard**), **Keyboard controls** (on or off),
+  **Controllers** (**Separate players** or **All on player 1**) and **Keyboard & mouse setup**.
+- **Intros:** **On (original)** by default; **Skip to title screen** leaves out the legal screen and
+  the logo movie and starts at Press START. Applies the next time you start the game.
 - **Controllers:** plug yours in before starting; each controller is its own player. Playing alone
   and the game says player 2 is disconnected, or your controller stops responding? A controller that
   reconnects, or shows up twice through Steam Input / DS4Windows / DSX, can become player 2: set
-  **Controllers** to **All on player 1**.
+  **Controls** > **Controllers** to **All on player 1**.
 - **Disc image somewhere else?** If there's no `.iso` in the folder, the game asks for one the first
   time and remembers it.
-- **Keyboard controls** are included but not tested yet (a controller is recommended). The default
-  layout (rebind with **F4** in game):
+- **Keyboard and mouse:** **Keyboard controls** are on from the start (**F1** > **Controls**). Set
+  your keys in **Controls** > **Keyboard & mouse setup**, with the mouse, the keyboard or a
+  controller: two keys for each controller button (mouse buttons too, or a key with Shift, Ctrl or
+  Alt), **Mouse as right stick** and **Mouse sensitivity**. A key already on another button swaps
+  with the one it replaces; hotkeys such as F1 and F2 can't be bound; **Reset to defaults** puts
+  everything back. The game's button prompts show your keys. The default layout:
 
 | Controller | Keyboard | | Controller | Keyboard |
 |---|---|---|---|---|
@@ -147,7 +172,9 @@ for the latest release). Coming from v0.1? Download the new zip once by hand.
 | A window asks for a disc image | There's no `.iso` next to `svr2008.exe`: pick your disc image (it's remembered), or copy it into the game's folder. |
 | The game closes right after starting | Check that your disc image is the USA / Europe release of SvR 2008 and complete. |
 | Black screen, or the game closes | Update your graphics driver. Still happening: **F1** > *Graphics API* > the other one (or add `svr_graphics_api = "vulkan"` to `svr2008.toml`) and start again. |
-| It runs slowly | Get the latest version. **F1** > *CPU priority* > **High** helps on a busy or weak PC; on a weak graphics card, **F1** > *Resolution* > **720p** (from the next start). |
+| It runs slowly | Get the latest version. **F1** > *CPU priority* > **High** helps on a busy or weak PC; on a weak graphics card, **F1** > *Resolution* > **720p** or **480p** (from the next start). |
+| The buttons shown aren't your controller's | Steam Input, DS4Windows or DSX can make a PlayStation controller look like an Xbox one: **F1** > *Controls* > *Button prompts* > **PlayStation**. |
+| Keys do nothing | **F1** > *Controls* > *Keyboard controls* > **On**, then check your keys in *Keyboard & mouse setup*. |
 
 Still stuck? [Open an issue](https://github.com/nefariousjosiah/WWE-SVR2008-RECOMP/issues) with
 `game.log` from the game's folder, your processor and graphics card.
@@ -168,6 +195,9 @@ Still stuck? [Open an issue](https://github.com/nefariousjosiah/WWE-SVR2008-RECO
   keeps it at 60, so the game logic and the animations stay in step.
 - **Languages.** The disc has the game's text in English, Spanish, German and Italian, but this
   build of the game only lists English as available; the port adds the language you pick.
+- **Button prompts.** The game's buttons are pictures in its fonts and textures. As the renderer
+  loads them, it draws the port's own PlayStation buttons or your keys in place of the Xbox ones,
+  and draws them again when you switch controller or change a key.
 
 </details>
 
@@ -197,8 +227,8 @@ Afterwards: `tools\windows\build.ps1` rebuilds, `tools\windows\run.ps1` runs it,
 number comes from `CMakeLists.txt`).
 
 Repository layout: `src/` the game-specific code (`native/` renderer glue, `reblue/` the renderer),
-`config/` recompiler configuration, `patches/` changes to the third-party sources, `tools/` build
-scripts, `docs/` the images on this page.
+`config/` recompiler configuration, `patches/` changes to the third-party sources, `res/` the fonts
+and the PlayStation button drawings, `tools/` build scripts, `docs/` the images on this page.
 
 </details>
 
@@ -225,10 +255,11 @@ re:Blue's renderer core (BSD 3-Clause) and the other projects in [THIRD_PARTY.md
 which keep their own licences; the releases include FFmpeg and libmspack under the LGPL (their
 source: see THIRD_PARTY.md). None of the files from the game disc are in this repository or the
 releases: the game's data (models, textures, sound, video) comes from your own disc image. The
-releases do contain the game's program in recompiled form (`svr2008.exe`, with the game's shaders
-converted for PC).
+releases do contain the game's program in recompiled form (`svr2008.exe` and `svr2008_vulkan.exe`,
+with the game's shaders converted for PC). The PlayStation-style button pictures are this project's
+own drawings.
 
 WWE, SmackDown vs. Raw and all related names, characters, content and the gameplay shown in the
 showcase clips belong to their respective owners (WWE, THQ, Yuke's); the clips are used only to show
 the port running. This is an unofficial fan project, not affiliated with or endorsed by them or by
-Microsoft.
+Microsoft or Sony.

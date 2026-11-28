@@ -31,6 +31,9 @@
 #include "gpu/host_resource_heap.h"
 #include "gpu/texture_upload.h"
 #if defined(SVR_NATIVE_RENDERER)
+#include "../../pad_icons.h"
+#endif
+#if defined(SVR_NATIVE_RENDERER)
 #include "svr_geometry.h"
 #endif
 
@@ -481,6 +484,26 @@ GuestTexture *Build2DMirror(const MirrorLayout &L, const u8 *src,
 #endif
 
 #if defined(SVR_NATIVE_RENDERER)
+  // The game's button pictures, with PlayStation buttons when those are wanted (pad_icons.h).
+  if (L.format == xe::TextureFormat::k_DXT4_5 || L.format == xe::TextureFormat::k_DXT2_3) {
+    std::vector<u8> rgba;
+    if (svr::PadIconsPage(guest_va, L.width, L.height, staging.data(), L.staging_row_bytes, rgba,
+                          L.format == xe::TextureFormat::k_DXT2_3)) {
+      // Rows 256-byte aligned for the copy (a picture under 64 texels wide has shorter ones).
+      const u32 row = rex::align(L.width * 4u, 256u);
+      if (row != L.width * 4u) {
+        std::vector<u8> rows(size_t(row) * L.height, 0u);
+        for (u32 y = 0; y < L.height; ++y)
+          std::memcpy(rows.data() + size_t(y) * row, rgba.data() + size_t(y) * L.width * 4u,
+                      L.width * 4u);
+        rgba.swap(rows);
+      }
+      if (GuestTexture *icons = BuildBCMirrorTexture(L.width, L.height,
+                                                     u32(xe::TextureFormat::k_8_8_8_8),
+                                                     rgba.data(), rgba.size(), row, row / 4u))
+        return icons;
+    }
+  }
   // Dev switch: SVR_MIRROR_NO_MIPS=1 mirrors the base level only (to isolate mip decoding).
   static const bool no_mips = [] {
     const char *env = std::getenv("SVR_MIRROR_NO_MIPS");
