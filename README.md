@@ -11,7 +11,7 @@ to run well on today's hardware.
 > disc. None of the disc's files are in this project or its downloads, and it does not condone
 > piracy: please buy the game.
 >
-> **Version 3.0, still updated.** Run into a problem?
+> **Version 3.1, still updated.** Run into a problem?
 > [Open an issue](https://github.com/nefariousjosiah/WWE-SVR2008-RECOMP/issues) with `game.log` from
 > the game's folder, your graphics card and a screenshot.
 
@@ -62,6 +62,31 @@ to run well on today's hardware.
 <p align="center">
   <img src="docs/settings-menu.png" width="420" alt="The in-game settings menu (F1, or Back + Start on a controller)">
 </p>
+
+## Recent updates
+
+<p align="center">
+  <img src="docs/screenshots/unlock-npcs-select-stephanie-vs-jr.jpg" width="32%" alt="Unlock NPCs: Stephanie McMahon vs. Jim Ross">
+  <img src="docs/screenshots/unlock-npcs-maria.jpg" width="32%" alt="Unlock NPCs: Maria vs. Randy Orton">
+  <img src="docs/screenshots/ultrawide-21x9.jpg" width="32%" alt="SvR 2008 filling a 21:9 ultrawide screen">
+</p>
+
+- **v3.1:** **Unlock NPCs** makes the commentators, referees, ring announcers, Stephanie, Teddy
+  Long, Armando Estrada, Maria and the suited McMahons, JBL and Triple H are playable. The settings
+  menu's help text is easier to read.
+- **v3.0:** PlayStation and keyboard button prompts in the menus, loading tips and matches; a new
+  **Controls** page where you set your own keys; the intros can be skipped.
+- **v2.2 – v2.2.2:** 16:10, 21:9 and 32:9 screen shapes that fill the whole game, and no more
+  freezes at entrances and finishers in 8K.
+- **v2.1 – v2.1.1:** **Unlock everything** in one setting, and voice lines end cleanly.
+- **v2.0 – v2.0.3:** Any resolution from 480p up to 8K, **Edge blur** and **Background blur**
+  settings, no static at the end of voice lines, no white flash at the start of entrances, and
+  Shift, Ctrl and Alt work as keyboard buttons.
+- **v1.0.6 – v1.0.10:** Spanish, German and Italian; every cutscene caption on time at 60 fps;
+  Create-a-Superstar photos and names; a sharp crowd and arena.
+
+Every release and what changed:
+[Releases](https://github.com/nefariousjosiah/WWE-SVR2008-RECOMP/releases).
 
 ## Windows: install and play
 
