@@ -56,6 +56,8 @@ to run well on today's hardware.
   screen** starts the game at Press START.
 - **Unlock everything** if you'd rather just play: every superstar, arena, attire and move, as if
   bought in the Shop.
+- **Unlock NPCs:** the commentators, referees, ring announcers, Stephanie McMahon, Teddy Long,
+  Armando Estrada, Maria and the suited McMahons, JBL and Triple H on the character select.
 
 <p align="center">
   <img src="docs/settings-menu.png" width="420" alt="The in-game settings menu (F1, or Back + Start on a controller)">
@@ -85,15 +87,20 @@ ID `5E35F037`, about 7.8 GB).
 
 - **The settings menu:** resolution (Auto, 480p, 720p, 1080p, 1440p, 4K, 8K), graphics API (Auto,
   Direct3D 12, Vulkan), fullscreen or window, 60 or 30 fps, **Screen shape**, **Edge blur**,
-  **Background blur**, FPS counter, sound, **Language**, **Unlock everything**, **Intros**,
-  **Controls** (button prompts, keyboard controls, controllers, keyboard and mouse setup), CPU
-  priority and updates. Saved in `svr2008.toml`.
+  **Background blur**, FPS counter, sound, **Language**, **Unlock everything**, **Unlock NPCs**,
+  **Intros**, **Controls** (button prompts, keyboard controls, controllers, keyboard and mouse
+  setup), CPU priority and updates. Saved in `svr2008.toml`.
 - **Language:** the game's text and menus in English, Español, Deutsch or Italiano (the commentary is
   English only, and the SvR 2008 disc has no French). Pick one and press A twice to restart straight
   into it.
 - **Unlock everything:** every superstar, arena, attire, move and premium kit is available, as if
   bought in the Shop. Best treated as permanent: switching it off brings back your own progress,
   but rewards you earn while it's on are not saved.
+- **Unlock NPCs:** the 20 non-wrestlers (Jim Ross, Jerry Lawler, Michael Cole, Joey Styles, Tazz,
+  Jonathan Coachman, Lilian Garcia, Justin Roberts, Tony Chimel, the referees, Stephanie McMahon,
+  Theodore Long, Armando Estrada, Maria and the suited Mr. McMahon, Shane McMahon, JBL and Triple H)
+  are playable. They have no entrance of their own: they're already in the ring. Your save isn't
+  changed, so switching it off puts everything back.
 - **Screen shape (experimental):** 16:10 (Steam Deck, many laptops), 21:9 and 32:9 (ultrawide).
   The whole game fills the screen: matches, entrances and cutscenes show more of the arena, nothing
   stretched; menu backgrounds reach the edges while text and panels keep their shape.

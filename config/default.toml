@@ -103,6 +103,15 @@ address = 0x824201C8
 registers = ["r3"]
 return_on_true = true
 
+# Unlock NPCs (src/unlock_npcs.cpp, issue #14): "is this character playable" (sub_82574AD0) right
+# after it loads the roster record's kind byte (lbz r11,214(r3)); with the setting on an NPC's 2
+# reads as 1, so the character select lists them.
+[[midasm_hook]]
+name = "SvrPlayableKindHook"
+address = 0x82574AF4
+registers = ["r11"]
+after_instruction = true
+
 [functions]
 0x8289C9A0 = { size = 4 }   # lone thunk: b 0x826DEC38
 # Case bodies of the switch at 0x8270F280, reached through `b` trampolines at 0x8270F2D0..E8.

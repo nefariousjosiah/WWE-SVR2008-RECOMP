@@ -36,6 +36,11 @@
 // Roboto Medium (the in-game key pictures' font) for the names on the key caps, set by the app's
 // OnConfigureFonts; nullptr: the menu's own font.
 inline ImFont* g_key_font = nullptr;
+// Paragraph text in the menus (hints, update notes): Roboto, which reads far better than the
+// pixel font at small sizes; the pixel font stays for titles, rows and the controls line.
+inline ImFont* ReadableFont() { return g_key_font ? g_key_font : ImGui::GetFont(); }
+constexpr float kReadableSize = 23.0f;  // at the menu's scale (Roboto's capitals are 0.7 of it)
+constexpr ImU32 kReadableColour = IM_COL32(210, 215, 226, 255);
 
 // From rexglue-sdk rex/input/mnk/mnk_input_driver.h, declared here rather than included: that
 // header brings in rex/input/input.h, whose names clash with <Xinput.h> where a file includes it
@@ -242,9 +247,9 @@ class KeyboardSetupPage final : public rex::ui::WindowInputListener,
       ImGui::PopStyleVar(2);
 
       ImGui::Dummy(ImVec2(0, 10 * s));
-      ImGui::PushFont(font, 13 * s);
+      ImGui::PushFont(ReadableFont(), kReadableSize * s);
       const bool message = !message_.empty() && Clock::now() < message_until_;
-      ImGui::PushStyleColor(ImGuiCol_Text, message ? kWhite : IM_COL32(178, 184, 198, 255));
+      ImGui::PushStyleColor(ImGuiCol_Text, message ? kWhite : kReadableColour);
       ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
       const float hint_y = ImGui::GetCursorPosY();
       ImGui::TextWrapped("%s", message ? message_.c_str() : Hint().c_str());
@@ -252,6 +257,8 @@ class KeyboardSetupPage final : public rex::ui::WindowInputListener,
           std::max(ImGui::GetCursorPosY(), hint_y + 3 * ImGui::GetTextLineHeightWithSpacing()));
       ImGui::PopTextWrapPos();
       ImGui::PopStyleColor();
+      ImGui::PopFont();
+      ImGui::PushFont(font, 13 * s);
       ImGui::Dummy(ImVec2(0, 6 * s));
       const char* legend =
           capturing_          ? "Esc cancel   Delete/Backspace clear"
@@ -1373,8 +1380,8 @@ class ControlsPage {
       }
 
       ImGui::Dummy(ImVec2(0, 10 * s));
-      ImGui::PushFont(font, 13 * s);
-      ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(178, 184, 198, 255));
+      ImGui::PushFont(ReadableFont(), kReadableSize * s);
+      ImGui::PushStyleColor(ImGuiCol_Text, kReadableColour);
       ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
       const float hint_y = ImGui::GetCursorPosY();
       ImGui::TextWrapped("%s", Hint(items[std::clamp(selected_, 0, int(items.size()) - 1)]));
@@ -1382,6 +1389,8 @@ class ControlsPage {
           std::max(ImGui::GetCursorPosY(), hint_y + 3 * ImGui::GetTextLineHeightWithSpacing()));
       ImGui::PopTextWrapPos();
       ImGui::PopStyleColor();
+      ImGui::PopFont();
+      ImGui::PushFont(font, 13 * s);
       ImGui::Dummy(ImVec2(0, 6 * s));
       ImGui::TextColored(ImColor(kDim), "Up/Down choose   Left/Right change   B/Esc back");
       ImGui::PopFont();

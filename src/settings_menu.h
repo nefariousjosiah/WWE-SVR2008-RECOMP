@@ -124,6 +124,7 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
     kSound,
     kLanguage,
     kUnlockAll,
+    kUnlockNpcs,
     kIntros,
     kControls,
     kPriority,
@@ -184,6 +185,9 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
          "Shop (shows from the next menu screen). Best treated as permanent: switching it off "
          "brings back your own progress, but rewards you earn while it's on are not saved, so "
          "you'd lose them."},
+        {"Unlock NPCs", {"Off", "On"},
+         "The commentators, referees, ring announcers, Stephanie, Teddy Long, Armando Estrada, "
+         "Maria and the suited McMahons, JBL and Triple H are playable. Your save isn't changed."},
         {"Intros", {"On (original)", "Skip to title screen"},
          "What the game shows when it starts. On shows the legal screen and the logo movie as the "
          "console did; Skip to title screen leaves them out. Applies the next time you start the "
@@ -219,6 +223,7 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
     values_[kSound] = Get("audio_mute") == "true" ? 1 : 0;
     values_[kLanguage] = LanguageRow(std::atoi(Get("user_language").c_str()));
     values_[kUnlockAll] = Get("svr_unlock_all") == "true" ? 1 : 0;
+    values_[kUnlockNpcs] = Get("svr_unlock_npcs") == "true" ? 1 : 0;
     values_[kIntros] = Get("svr_skip_intros") == "true" ? 1 : 0;
     values_[kPriority] = Get("svr_high_priority") == "true" ? 1 : 0;
     values_[kCheckUpdates] = Get("svr_check_updates") == "false" ? 1 : 0;
@@ -314,6 +319,9 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
         break;
       case kUnlockAll:
         Set("svr_unlock_all", v == 1 ? "true" : "false");
+        break;
+      case kUnlockNpcs:
+        Set("svr_unlock_npcs", v == 1 ? "true" : "false");
         break;
       case kIntros:
         Set("svr_skip_intros", v == 1 ? "true" : "false");
@@ -699,7 +707,7 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
     ImGui::TextColored(ImColor(text), "WHAT'S NEW");
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0, 6 * s));
-    ImGui::PushFont(g_menu_font, 13 * s);
+    ImGui::PushFont(ReadableFont(), 21 * s);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
     std::istringstream in(notes);
     std::string line;
@@ -850,8 +858,8 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
       }
 
       ImGui::Dummy(ImVec2(0, 10 * s));
-      ImGui::PushFont(g_menu_font, 13 * s);
-      ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(178, 184, 198, 255));
+      ImGui::PushFont(ReadableFont(), kReadableSize * s);
+      ImGui::PushStyleColor(ImGuiCol_Text, kReadableColour);
       ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
       const float hint_y = ImGui::GetCursorPosY();
       if (selected_ == kUpdate)
@@ -862,6 +870,8 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
       ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), hint_y + 3 * ImGui::GetTextLineHeightWithSpacing()));
       ImGui::PopTextWrapPos();
       ImGui::PopStyleColor();
+      ImGui::PopFont();
+      ImGui::PushFont(g_menu_font, 13 * s);
       ImGui::Dummy(ImVec2(0, 6 * s));
       ImGui::TextColored(ImColor(dim), "Up/Down choose   Left/Right change   B/Esc close");
       ImGui::PopFont();
