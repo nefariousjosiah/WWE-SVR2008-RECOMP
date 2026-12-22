@@ -29,6 +29,7 @@
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/host_resource_heap.h"
+#include "gpu/texture_gather.h"
 #include "gpu/texture_upload.h"
 #if defined(SVR_NATIVE_RENDERER)
 #include "../../pad_icons.h"
@@ -220,6 +221,10 @@ size_t FaceStagingSize(const MirrorLayout &L) {
 void UntileFace(const MirrorLayout &L, const u8 *face_src, u8 *out, int off_x,
                 int off_y) {
   const u32 source_size = L.source_bytes;
+  if (GatherBlocks({face_src, source_size, L.tiled, L.aligned_w, L.linear_row_pitch,
+                    L.bytes_per_block, L.bpb_log2, u32(off_x), u32(off_y)},
+                   u32(L.endian), L.block_w, L.block_h, out, L.staging_row_bytes))
+    return;
   const int bpb = static_cast<int>(L.bytes_per_block);
   for (int by = 0; by < static_cast<int>(L.block_h); ++by) {
     for (int bx = 0; bx < static_cast<int>(L.block_w); ++bx) {
@@ -360,7 +365,11 @@ GuestTexture *BuildMippedMirror(const MirrorLayout &L,
 
     std::vector<u8> &dst = level_bufs[lvl - 1u];
     dst.assign(size_t(dst_row) * size_t(lhb), 0u);
-    for (int by = 0; by < lhb; ++by) {
+    const bool gathered =
+        GatherBlocks({level_src, sl.level_data_extent_bytes, L.tiled, rex::align(pitch_blocks, 32u),
+                      sl.row_pitch_bytes, L.bytes_per_block, L.bpb_log2, px, py},
+                     u32(L.endian), u32(lwb), u32(lhb), dst.data(), dst_row);
+    for (int by = 0; by < lhb && !gathered; ++by) {
       for (int bx = 0; bx < lwb; ++bx) {
         const i32 so =
             L.tiled ? tu::GetTiledOffset2D(i32(px) + bx, i32(py) + by,

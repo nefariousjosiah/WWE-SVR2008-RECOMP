@@ -11,7 +11,7 @@ to run well on today's hardware.
 > disc. None of the disc's files are in this project or its downloads, and it does not condone
 > piracy: please buy the game.
 >
-> **Version 3.1, still updated.** Run into a problem?
+> **Version 3.2, still updated.** Run into a problem?
 > [Open an issue](https://github.com/nefariousjosiah/WWE-SVR2008-RECOMP/issues) with `game.log` from
 > the game's folder, your graphics card and a screenshot.
 
@@ -37,7 +37,7 @@ to run well on today's hardware.
 - **480p up to 8K:** Auto picks 1440p on 1080p and 1440p screens, 4K on 4K screens and 720p on the
   Steam Deck and laptops' built-in graphics; 480p helps weak graphics cards. The console's edge blur
   and its background blur (depth of field) are off for a sharp image; both are settings.
-- **Widescreen (experimental):** **Screen shape** 16:10, 21:9 or 32:9 fills the whole screen,
+- **Widescreen:** **Screen shape** 16:10, 21:9 or 32:9 fills the whole screen,
   nothing stretched.
 - **Smooth on lower-end PCs too:** no first-time stutters, and a GTX 1060 with an i7-8700 holds 60 fps.
 - **Play in your language:** English, Español, Deutsch or Italiano. The disc has these translations,
@@ -71,6 +71,8 @@ to run well on today's hardware.
   <img src="docs/screenshots/ultrawide-21x9.jpg" width="32%" alt="SvR 2008 filling a 21:9 ultrawide screen">
 </p>
 
+- **v3.2:** Much lower CPU use: about a quarter of what it was in the menus, and less than half in
+  matches.
 - **v3.1:** **Unlock NPCs** makes the commentators, referees, ring announcers, Stephanie, Teddy
   Long, Armando Estrada, Maria and the suited McMahons, JBL and Triple H are playable. The settings
   menu's help text is easier to read.
@@ -126,7 +128,7 @@ ID `5E35F037`, about 7.8 GB).
   Theodore Long, Armando Estrada, Maria and the suited Mr. McMahon, Shane McMahon, JBL and Triple H)
   are playable. They have no entrance of their own: they're already in the ring. Your save isn't
   changed, so switching it off puts everything back.
-- **Screen shape (experimental):** 16:10 (Steam Deck, many laptops), 21:9 and 32:9 (ultrawide).
+- **Screen shape:** 16:10 (Steam Deck, many laptops), 21:9 and 32:9 (ultrawide).
   The whole game fills the screen: matches, entrances and cutscenes show more of the arena, nothing
   stretched; menu backgrounds reach the edges while text and panels keep their shape.
 - **Controls:** **Button prompts** (**Auto** shows the buttons of what you're playing with, or
@@ -183,7 +185,7 @@ The Windows release runs through Proton, Steam's compatibility layer: 720p at 60
 - **Settings:** press **View + Menu** together. To use a back button instead: the game's
   *Controller settings* > *Edit Layout* > *Back Grip Buttons* > **L4** > *Keyboard* > **F1**.
 - **Black bars:** the game is 16:9 and the Deck's screen 16:10; *Screen shape* > *16:10* in the
-  settings menu fills it without stretching (experimental), *Stretch to fill* by stretching.
+  settings menu fills it without stretching, *Stretch to fill* by stretching.
 - **Quit** with the Steam button > *Exit game*. You can rename the shortcut (*WWE SmackDown vs. Raw
   2008*) and set its artwork in its properties.
 

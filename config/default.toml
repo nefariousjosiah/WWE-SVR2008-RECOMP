@@ -1,3 +1,14 @@
+# Speed: registers that never leave a function become local variables, which the compiler can keep in
+# real CPU registers instead of memory. The few functions that do share such registers are listed in
+# share_registers.toml.
+skip_lr = true
+ctr_as_local = true
+xer_as_local = true
+reserved_as_local = true
+cr_as_local = true
+non_argument_as_local = true
+non_volatile_as_local = true
+
 # Codegen fixes for default.xex (included from svr2008_manifest.toml [entrypoint]).
 
 # D3D Swap (sub_8223A4B8) just loaded the present interval (device+13572) into r10; logged.
@@ -126,3 +137,10 @@ after_instruction = true
 0x827FBA9C = {}
 0x828160C8 = {}
 0x828172F0 = {}
+
+# The movie player's background loader (sub_8289E370) about to start its loop over: it rests a moment
+# (src/movie_loader.cpp), so a movie filling its buffer doesn't keep a processor core busy.
+[[midasm_hook]]
+name = "SvrMovieLoaderTurnHook"
+address = 0x8289E4DC
+registers = []

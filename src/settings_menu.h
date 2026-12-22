@@ -161,9 +161,9 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
          "60 fps uses the game's own 60 fps mode, so everything plays at the right speed. Takes "
          "effect from the next screen or match."},
         {"Screen shape",
-         {"16:9 (original)", "16:10 (experimental)", "21:9 (experimental)", "32:9 (experimental)",
+         {"16:9 (original)", "16:10", "21:9", "32:9",
           "Stretch to fill"},
-         "Experimental: 16:10 (Steam Deck, many laptops), 21:9 and 32:9 (ultrawide) fill the "
+         "16:10 (Steam Deck, many laptops), 21:9 and 32:9 (ultrawide) fill the "
          "whole screen. Matches, entrances and 3D scenes show more of the arena, nothing "
          "stretched; menu backgrounds reach the edges while text and panels keep their shape. "
          "Stretch fills any screen by stretching the 16:9 picture."},

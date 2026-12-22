@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <format>
 #include <memory>
 #include <mutex>
@@ -328,7 +329,10 @@ bool Video::CreateHostDevice(rex::ui::Window *window) {
       return false;
     }
 #endif
-    s.device = s.render_iface->createDevice();
+    // Developer: SVR_ADAPTER=<name> picks a graphics card by its exact name, to test on the
+    // built-in graphics of a PC that also has a bigger card (plume takes the one with most memory).
+    const char *adapter = std::getenv("SVR_ADAPTER");
+    s.device = s.render_iface->createDevice(adapter ? adapter : "");
     if (!s.device) {
       BD_ERROR("Plume RenderInterface::createDevice failed");
       return false;

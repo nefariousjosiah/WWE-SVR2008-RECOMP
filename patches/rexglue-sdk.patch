@@ -1,5 +1,5 @@
 diff --git a/include/rex/audio/xma/context.h b/include/rex/audio/xma/context.h
-index 8426798..93397ed 100644
+index 84267987..93397edb 100644
 --- a/include/rex/audio/xma/context.h
 +++ b/include/rex/audio/xma/context.h
 @@ -247,7 +247,9 @@ class XmaContext {
@@ -25,8 +25,23 @@ index 8426798..93397ed 100644
  };
  
  }  // namespace rex::audio
+diff --git a/include/rex/codegen/config.h b/include/rex/codegen/config.h
+index 8200139a..1243af8c 100644
+--- a/include/rex/codegen/config.h
++++ b/include/rex/codegen/config.h
+@@ -96,6 +96,10 @@ struct RecompilerConfig {
+   bool crRegistersAsLocalVariables = false;
+   bool nonArgumentRegistersAsLocalVariables = false;
+   bool nonVolatileRegistersAsLocalVariables = false;
++  /// Functions that exchange values in registers the ABI doesn't pass or return them in (split
++  /// functions, exception funclets, hand-written vector code). The *_as_local options leave these
++  /// alone: every register of theirs stays in the context, and they really save and restore.
++  std::unordered_set<uint32_t> shareRegisterFunctions;
+   bool generateExceptionHandlers = false;  ///< Generate SEH exception handler wrappers
+ 
+   // === Analysis tuning (optional) ===
 diff --git a/include/rex/graphics/d3d12/command_processor.h b/include/rex/graphics/d3d12/command_processor.h
-index 96d362b..26f735b 100644
+index 96d362b3..26f735be 100644
 --- a/include/rex/graphics/d3d12/command_processor.h
 +++ b/include/rex/graphics/d3d12/command_processor.h
 @@ -53,6 +53,10 @@ class D3D12CommandProcessor : public CommandProcessor {
@@ -49,7 +64,7 @@ index 96d362b..26f735b 100644
    void UpdateDebugMarkersEnabled();
    void PushDebugMarker(const char* format, ...);
 diff --git a/include/rex/graphics/d3d12/graphics_system.h b/include/rex/graphics/d3d12/graphics_system.h
-index 3efe580..69634b4 100644
+index 3efe580a..69634b48 100644
 --- a/include/rex/graphics/d3d12/graphics_system.h
 +++ b/include/rex/graphics/d3d12/graphics_system.h
 @@ -31,6 +31,7 @@ class D3D12GraphicsSystem : public GraphicsSystem {
@@ -61,7 +76,7 @@ index 3efe580..69634b4 100644
  
  }  // namespace rex::graphics::d3d12
 diff --git a/include/rex/graphics/d3d12/pipeline_cache.h b/include/rex/graphics/d3d12/pipeline_cache.h
-index 7a9d6a2..9ef9fd4 100644
+index 7a9d6a29..9ef9fd46 100644
 --- a/include/rex/graphics/d3d12/pipeline_cache.h
 +++ b/include/rex/graphics/d3d12/pipeline_cache.h
 @@ -96,6 +96,11 @@ class PipelineCache {
@@ -77,7 +92,7 @@ index 7a9d6a2..9ef9fd4 100644
   private:
    REXPACKEDSTRUCT(ShaderStoredHeader, {
 diff --git a/include/rex/graphics/graphics_system.h b/include/rex/graphics/graphics_system.h
-index ac6b056..308410f 100644
+index ac6b056e..308410f2 100644
 --- a/include/rex/graphics/graphics_system.h
 +++ b/include/rex/graphics/graphics_system.h
 @@ -99,6 +99,9 @@ class GraphicsSystem : public system::IGraphicsSystem {
@@ -92,7 +107,7 @@ index ac6b056..308410f 100644
                                   uint32_t value);
 diff --git a/include/rex/graphics/null/graphics_system.h b/include/rex/graphics/null/graphics_system.h
 new file mode 100644
-index 0000000..21f3cf8
+index 00000000..21f3cf87
 --- /dev/null
 +++ b/include/rex/graphics/null/graphics_system.h
 @@ -0,0 +1,37 @@
@@ -134,7 +149,7 @@ index 0000000..21f3cf8
 +
 +}  // namespace rex::graphics::null_gpu
 diff --git a/include/rex/graphics/shared_memory.h b/include/rex/graphics/shared_memory.h
-index 4d85a2b..9f5fc17 100644
+index 4d85a2b5..9f5fc171 100644
 --- a/include/rex/graphics/shared_memory.h
 +++ b/include/rex/graphics/shared_memory.h
 @@ -160,6 +160,8 @@ class SharedMemory {
@@ -147,7 +162,7 @@ index 4d85a2b..9f5fc17 100644
    // Mutex between the guest memory subsystem and the command processor, to be
    // locked when checking or updating validity of pages/ranges and when firing
 diff --git a/include/rex/graphics/vulkan/command_processor.h b/include/rex/graphics/vulkan/command_processor.h
-index 696ff48..17412e9 100644
+index 696ff481..17412e9e 100644
 --- a/include/rex/graphics/vulkan/command_processor.h
 +++ b/include/rex/graphics/vulkan/command_processor.h
 @@ -566,6 +566,13 @@ class VulkanCommandProcessor : public CommandProcessor {
@@ -165,7 +180,7 @@ index 696ff48..17412e9 100644
    std::unique_ptr<ui::vulkan::VulkanUploadBufferPool> uniform_buffer_pool_;
  
 diff --git a/include/rex/input/input_system.h b/include/rex/input/input_system.h
-index 1cb3faa..75fd1f1 100644
+index 1cb3faa5..75fd1f19 100644
 --- a/include/rex/input/input_system.h
 +++ b/include/rex/input/input_system.h
 @@ -11,6 +11,7 @@
@@ -199,8 +214,24 @@ index 1cb3faa..75fd1f1 100644
 +void NoteKeyboardUsed();
 +
  }  // namespace rex::input
+diff --git a/include/rex/thread.h b/include/rex/thread.h
+index 30b207dd..3d64e30d 100644
+--- a/include/rex/thread.h
++++ b/include/rex/thread.h
+@@ -118,6 +118,11 @@ void Sleep(std::chrono::duration<Rep, Period> duration) {
+   Sleep(std::chrono::duration_cast<std::chrono::microseconds>(duration));
+ }
+ 
++// Sleeps for a fraction of a millisecond where the system can (Windows: a high-resolution timer,
++// about 0.5 ms in practice), for loops that wait for another thread: near-zero CPU use, where
++// MaybeYield() keeps a core busy and Sleep() rounds down to whole milliseconds.
++void ShortSleep(std::chrono::microseconds duration);
++
+ enum class SleepResult {
+   kSuccess,
+   kAlerted,
 diff --git a/include/rex/ui/d3d12/d3d12_util.h b/include/rex/ui/d3d12/d3d12_util.h
-index 364690d..0b88d80 100644
+index 364690dd..0b88d80d 100644
 --- a/include/rex/ui/d3d12/d3d12_util.h
 +++ b/include/rex/ui/d3d12/d3d12_util.h
 @@ -84,5 +84,10 @@ void CreateBufferTypedUAV(ID3D12Device* device, D3D12_CPU_DESCRIPTOR_HANDLE hand
@@ -215,7 +246,7 @@ index 364690d..0b88d80 100644
  }  // namespace util
  }  // namespace rex::ui::d3d12
 diff --git a/src/audio/xma_context.cpp b/src/audio/xma_context.cpp
-index 11b83be..17a1de3 100644
+index 11b83bea..17a1de3d 100644
 --- a/src/audio/xma_context.cpp
 +++ b/src/audio/xma_context.cpp
 @@ -132,6 +132,7 @@ bool XmaContext::Work() {
@@ -416,8 +447,141 @@ index 11b83be..17a1de3 100644
    }
    data->input_buffer_read_offset = next_input_offset;
  }
+diff --git a/src/codegen/builders/builder_context.h b/src/codegen/builders/builder_context.h
+index 33ac6d0b..60bd1afc 100644
+--- a/src/codegen/builders/builder_context.h
++++ b/src/codegen/builders/builder_context.h
+@@ -114,6 +114,13 @@ struct BuilderContext {
+    */
+   bool localizeNonVolatiles() const;
+ 
++  /**
++   * @brief Whether this function's registers must all stay in the context: it exchanges values in
++   * them with a caller or callee outside the ABI (config share_register_functions), it is an SEH
++   * funclet, or it is one of the save/restore helpers such functions call.
++   */
++  bool keepsRegistersInContext() const;
++
+   /**
+    * @brief Get expression for general-purpose register access.
+    * @param index Register index (0-31)
+diff --git a/src/codegen/builders/context.cpp b/src/codegen/builders/context.cpp
+index f78e0d8f..4b764e83 100644
+--- a/src/codegen/builders/context.cpp
++++ b/src/codegen/builders/context.cpp
+@@ -45,12 +45,18 @@ const FunctionGraph& BuilderContext::graph() const {
+ // Localizing a non-volatile assumes the function owns it across its whole body.
+ // An SEH funclet does not: it inherits its owner's live registers through ctx.
+ bool BuilderContext::localizeNonVolatiles() const {
+-  return config().nonVolatileRegistersAsLocalVariables && !fn.sharesRegisters();
++  return config().nonVolatileRegistersAsLocalVariables && !keepsRegistersInContext();
++}
++
++bool BuilderContext::keepsRegistersInContext() const {
++  const std::string& name = fn.name();
++  return fn.sharesRegisters() || config().shareRegisterFunctions.contains(fn.base()) ||
++         name.starts_with("__save") || name.starts_with("__rest");
+ }
+ 
+ std::string BuilderContext::r(size_t index) {
+   const auto& cfg = config();
+-  if ((cfg.nonArgumentRegistersAsLocalVariables &&
++  if ((cfg.nonArgumentRegistersAsLocalVariables && !keepsRegistersInContext() &&
+        (index == 0 || index == 2 || index == 11 || index == 12)) ||
+       (localizeNonVolatiles() && index >= 14)) {
+     locals.r[index] = true;
+@@ -61,7 +67,7 @@ std::string BuilderContext::r(size_t index) {
+ 
+ std::string BuilderContext::f(size_t index) {
+   const auto& cfg = config();
+-  if ((cfg.nonArgumentRegistersAsLocalVariables && index == 0) ||
++  if ((cfg.nonArgumentRegistersAsLocalVariables && !keepsRegistersInContext() && index == 0) ||
+       (localizeNonVolatiles() && index >= 14)) {
+     locals.f[index] = true;
+     return fmt::format("f{}", index);
+@@ -71,7 +77,8 @@ std::string BuilderContext::f(size_t index) {
+ 
+ std::string BuilderContext::v(size_t index) {
+   const auto& cfg = config();
+-  if ((cfg.nonArgumentRegistersAsLocalVariables && (index >= 32 && index <= 63)) ||
++  if ((cfg.nonArgumentRegistersAsLocalVariables && !keepsRegistersInContext() &&
++       (index >= 32 && index <= 63)) ||
+       (localizeNonVolatiles() && ((index >= 14 && index <= 31) || (index >= 64 && index <= 127)))) {
+     locals.v[index] = true;
+     return fmt::format("v{}", index);
+@@ -80,7 +87,7 @@ std::string BuilderContext::v(size_t index) {
+ }
+ 
+ std::string BuilderContext::cr(size_t index) {
+-  if (config().crRegistersAsLocalVariables) {
++  if (config().crRegistersAsLocalVariables && !keepsRegistersInContext()) {
+     locals.cr[index] = true;
+     return fmt::format("cr{}", index);
+   }
+@@ -88,7 +95,7 @@ std::string BuilderContext::cr(size_t index) {
+ }
+ 
+ const char* BuilderContext::ctr() {
+-  if (config().ctrAsLocalVariable) {
++  if (config().ctrAsLocalVariable && !keepsRegistersInContext()) {
+     locals.ctr = true;
+     return "ctr";
+   }
+@@ -96,7 +103,7 @@ const char* BuilderContext::ctr() {
+ }
+ 
+ const char* BuilderContext::xer() {
+-  if (config().xerAsLocalVariable) {
++  if (config().xerAsLocalVariable && !keepsRegistersInContext()) {
+     locals.xer = true;
+     return "xer";
+   }
+@@ -104,7 +111,7 @@ const char* BuilderContext::xer() {
+ }
+ 
+ const char* BuilderContext::reserved() {
+-  if (config().reservedRegisterAsLocalVariable) {
++  if (config().reservedRegisterAsLocalVariable && !keepsRegistersInContext()) {
+     locals.reserved = true;
+     return "reserved";
+   }
+@@ -198,11 +205,10 @@ void BuilderContext::emit_function_call(uint32_t address) {
+       auto* targetFn = target->asFunction();
+       const auto& name = targetFn->name();
+ 
+-      // Handle save/restore helpers. Gated on the global setting, not this
+-      // function's: the helper bodies are emitted under it too, so once they
+-      // spill to locals they are no-ops that scribble zeros on the caller's
+-      // frame. A share_registers function still has to elide them.
+-      if (cfg.nonVolatileRegistersAsLocalVariables &&
++      // Save/restore helpers: a function whose non-volatiles are locals has nothing to
++      // save. One that keeps them in the context calls the helpers, which always work on
++      // the context, so its callers get back the values they left there.
++      if (localizeNonVolatiles() &&
+           (name.find("__rest") == 0 || name.find("__save") == 0)) {
+         // print nothing - these are handled by local variable tracking
+         return;
+diff --git a/src/codegen/config.cpp b/src/codegen/config.cpp
+index 5da54a0d..c62ec0d9 100644
+--- a/src/codegen/config.cpp
++++ b/src/codegen/config.cpp
+@@ -114,6 +114,14 @@ void ApplyToml(const toml::table& toml, RecompilerConfig& cfg, const std::string
+             hasBool("non_argument_as_local"), "non_argument_as_local");
+   MergeBool(cfg.nonVolatileRegistersAsLocalVariables, toml["non_volatile_as_local"].value_or(false),
+             hasBool("non_volatile_as_local"), "non_volatile_as_local");
++  if (auto shared = toml["share_register_functions"].as_array()) {
++    for (auto& entry : *shared) {
++      if (auto address = entry.value<int64_t>())
++        cfg.shareRegisterFunctions.insert(static_cast<uint32_t>(*address));
++      else
++        REXCODEGEN_ERROR("Invalid entry in share_register_functions: expected an address");
++    }
++  }
+   MergeBool(cfg.generateExceptionHandlers, toml["generate_exception_handlers"].value_or(false),
+             hasBool("generate_exception_handlers"), "generate_exception_handlers");
+   if (hasBool("is_dll")) {
 diff --git a/src/core/logging.cpp b/src/core/logging.cpp
-index 1645848..618f314 100644
+index 1645848c..618f314e 100644
 --- a/src/core/logging.cpp
 +++ b/src/core/logging.cpp
 @@ -23,6 +23,7 @@
@@ -443,8 +607,164 @@ index 1645848..618f314 100644
    } else if (!config.app_name.empty()) {
      auto log_dir = config.log_dir.empty() ? std::filesystem::current_path() / "logs"
                                            : std::filesystem::path(config.log_dir);
+diff --git a/src/core/threading_posix.cpp b/src/core/threading_posix.cpp
+index 9ac8d15f..a8be2e06 100644
+--- a/src/core/threading_posix.cpp
++++ b/src/core/threading_posix.cpp
+@@ -206,6 +206,14 @@ void Sleep(std::chrono::microseconds duration) {
+   } while (ret == -1 && errno == EINTR);
+ }
+ 
++void ShortSleep(std::chrono::microseconds duration) {
++  if (duration.count() <= 0) {
++    MaybeYield();
++  } else {
++    Sleep(duration);
++  }
++}
++
+ // TODO(bwrsandman) Implement by allowing alert interrupts from IO operations
+ thread_local bool alertable_state_ = false;
+ bool DispatchCurrentThreadUserCallback();
+diff --git a/src/core/threading_win.cpp b/src/core/threading_win.cpp
+index 896dfec4..674865da 100644
+--- a/src/core/threading_win.cpp
++++ b/src/core/threading_win.cpp
+@@ -101,6 +101,35 @@ void Sleep(std::chrono::microseconds duration) {
+   }
+ }
+ 
++#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
++#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
++#endif
++
++void ShortSleep(std::chrono::microseconds duration) {
++  if (duration.count() <= 0) {
++    MaybeYield();
++    return;
++  }
++  // One timer per thread, kept for the thread's life. Null before Windows 10 1803.
++  struct HighResolutionTimer {
++    HANDLE handle = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
++                                           TIMER_ALL_ACCESS);
++    ~HighResolutionTimer() {
++      if (handle) {
++        CloseHandle(handle);
++      }
++    }
++  };
++  thread_local HighResolutionTimer timer;
++  LARGE_INTEGER due;
++  due.QuadPart = -static_cast<LONGLONG>(duration.count()) * 10;
++  if (timer.handle && SetWaitableTimerEx(timer.handle, &due, 0, nullptr, nullptr, nullptr, 0)) {
++    WaitForSingleObject(timer.handle, INFINITE);
++  } else {
++    ::Sleep(1);
++  }
++}
++
+ SleepResult AlertableSleep(std::chrono::microseconds duration) {
+   if (SleepEx(static_cast<DWORD>(duration.count() / 1000), TRUE) == WAIT_IO_COMPLETION) {
+     return SleepResult::kAlerted;
+diff --git a/src/core/timer_queue.cpp b/src/core/timer_queue.cpp
+index 5cfea058..d726e1a5 100644
+--- a/src/core/timer_queue.cpp
++++ b/src/core/timer_queue.cpp
+@@ -10,12 +10,14 @@
+  */
+ 
+ #include <algorithm>
++#include <condition_variable>
+ #include <forward_list>
++#include <mutex>
+ 
+ #include <disruptorplus/multi_threaded_claim_strategy.hpp>
+ #include <disruptorplus/ring_buffer.hpp>
+ #include <disruptorplus/sequence_barrier.hpp>
+-#include <disruptorplus/spin_wait_strategy.hpp>
++#include <disruptorplus/sequence.hpp>
+ 
+ #include <rex/assert.h>
+ #include <rex/thread.h>
+@@ -27,6 +29,63 @@ namespace rex::thread {
+ 
+ using WaitItem = TimerQueueWaitItem;
+ 
++// Wait strategy for the dispatch thread that sleeps. disruptorplus's spin_wait_strategy yields in
++// a loop and took 6-7% of a core all the time, even with no timer queued. (Its
++// blocking_wait_strategy doesn't compile with a timeout: the wait_until arguments are swapped.)
++class SleepingWaitStrategy {
++ public:
++  dp::sequence_t wait_until_published(dp::sequence_t sequence, size_t count,
++                                      const std::atomic<dp::sequence_t>* const sequences[]) {
++    dp::sequence_t result;
++    std::unique_lock<std::mutex> lock(mutex_);
++    published_.wait(lock, [&] {
++      result = dp::minimum_sequence_after(sequence, count, sequences);
++      return dp::difference(result, sequence) >= 0;
++    });
++    return result;
++  }
++
++  template <typename Clock, typename Duration>
++  dp::sequence_t wait_until_published(
++      dp::sequence_t sequence, size_t count, const std::atomic<dp::sequence_t>* const sequences[],
++      const std::chrono::time_point<Clock, Duration>& timeout) {
++    if (timeout == std::chrono::time_point<Clock, Duration>::max()) {
++      return wait_until_published(sequence, count, sequences);
++    }
++    while (true) {
++      dp::sequence_t result = dp::minimum_sequence_after(sequence, count, sequences);
++      const auto now = Clock::now();
++      if (dp::difference(result, sequence) >= 0 || now >= timeout) {
++        return result;
++      }
++      const auto remaining =
++          std::chrono::duration_cast<std::chrono::microseconds>(timeout - now) +
++          std::chrono::microseconds(1);
++      if (remaining > std::chrono::milliseconds(3)) {
++        // Far off: block, and stop short of the due time, as a timed wait can end 1-2 ms late.
++        std::unique_lock<std::mutex> lock(mutex_);
++        published_.wait_for(lock, remaining - std::chrono::milliseconds(2), [&] {
++          return dp::difference(dp::minimum_sequence_after(sequence, count, sequences), sequence) >=
++                 0;
++        });
++      } else {
++        // Close: a timer queued meanwhile is seen at most a millisecond late.
++        ShortSleep(std::min(remaining, std::chrono::microseconds(1000)));
++      }
++    }
++  }
++
++  void signal_all_when_blocking() {
++    // The lock keeps this from falling between a waiter's check and its wait.
++    std::lock_guard<std::mutex> lock(mutex_);
++    published_.notify_all();
++  }
++
++ private:
++  std::mutex mutex_;
++  std::condition_variable published_;
++};
++
+ class TimerQueue {
+  public:
+   using clock = WaitItem::clock;
+@@ -142,9 +201,9 @@ class TimerQueue {
+   // This ring buffer will be used to introduce timers queued by the public API
+   static constexpr size_t kWaitCount = 512;
+   dp::ring_buffer<std::shared_ptr<WaitItem>> buffer_;
+-  dp::spin_wait_strategy wait_strategy_;
+-  dp::multi_threaded_claim_strategy<dp::spin_wait_strategy> claim_strategy_;
+-  dp::sequence_barrier<dp::spin_wait_strategy> consumed_;
++  SleepingWaitStrategy wait_strategy_;
++  dp::multi_threaded_claim_strategy<SleepingWaitStrategy> claim_strategy_;
++  dp::sequence_barrier<SleepingWaitStrategy> consumed_;
+ 
+   // This is a _sorted_ (ascending due_) list of active timers managed by a
+   // dedicated thread
 diff --git a/src/graphics/CMakeLists.txt b/src/graphics/CMakeLists.txt
-index 0d8f8af..54d5f30 100644
+index 0d8f8af0..54d5f308 100644
 --- a/src/graphics/CMakeLists.txt
 +++ b/src/graphics/CMakeLists.txt
 @@ -17,6 +17,7 @@ set(REXGPU_XENOS_SOURCES
@@ -456,7 +776,7 @@ index 0d8f8af..54d5f30 100644
      util/draw_extent_estimator.cpp
      util/draw.cpp
 diff --git a/src/graphics/command_processor.cpp b/src/graphics/command_processor.cpp
-index a744375..d874653 100644
+index a7443756..84fc1d3a 100644
 --- a/src/graphics/command_processor.cpp
 +++ b/src/graphics/command_processor.cpp
 @@ -37,6 +37,10 @@
@@ -482,38 +802,71 @@ index a744375..d874653 100644
  
    return true;
  }
-@@ -989,6 +998,9 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(memory::RingBuffer* reade
+@@ -214,20 +223,19 @@ void CommandProcessor::WorkerThreadMain() {
+     if (write_ptr_index == 0xBAADF00D || read_ptr_index_ == write_ptr_index) {
+       SCOPE_profile_cpu_i("gpu", "rex::graphics::CommandProcessor::Stall");
+       // We've run out of commands to execute.
+-      // We spin here waiting for new ones, as the overhead of waiting on our
+-      // event is too high.
++      // We spin here briefly waiting for new ones, as waking up from our event
++      // takes a while, then block on it: more commands always set it.
+       PrepareForWait();
+-      uint32_t loop_count = 0;
++      constexpr auto kYieldBeforeWait = std::chrono::microseconds(50);
++      const auto stall_start = std::chrono::steady_clock::now();
+       do {
+-        // If we spin around too much, revert to a "low-power" state.
+-        if (loop_count > 500) {
++        if (std::chrono::steady_clock::now() - stall_start >= kYieldBeforeWait) {
+           const int wait_time_ms = 5;
+           rex::thread::Wait(write_ptr_index_event_.get(), true,
+                             std::chrono::milliseconds(wait_time_ms));
+         }
+ 
+         rex::thread::MaybeYield();
+-        loop_count++;
+         write_ptr_index = write_ptr_index_.load();
+       } while (worker_running_ && pending_fns_.empty() &&
+                (write_ptr_index == 0xBAADF00D || read_ptr_index_ == write_ptr_index));
+@@ -989,6 +997,10 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(memory::RingBuffer* reade
  
    bool is_memory = (wait_info & 0x10) != 0;
  
++  constexpr auto kYieldBeforePoll = std::chrono::microseconds(50);
 +  constexpr auto kPollBeforeSleep = std::chrono::milliseconds(2);
 +  bool spin_started = false;
 +  std::chrono::steady_clock::time_point spin_start;
    bool matched = false;
    do {
      uint32_t value = 0;
-@@ -1030,7 +1042,18 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(memory::RingBuffer* reade
+@@ -1030,7 +1042,24 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(memory::RingBuffer* reade
          break;
      }
      if (!matched) {
 -      // Wait.
-+      // Wait. The first couple of milliseconds poll (yielding) rather than sleep: games wait
-+      // here for a value the CPU is about to write (SvR: a semaphore its D3D clears), and a
-+      // 1 ms sleep can take several ms depending on the system timer, which leaves the command
-+      // processor behind and the game then waits for it at its frame throttle.
++      // Wait. The first couple of milliseconds poll with short sleeps rather than whole
++      // milliseconds: games wait here for a value the CPU is about to write (SvR: a semaphore its
++      // D3D clears), and a 1 ms sleep can take several ms depending on the system timer, which
++      // leaves the command processor behind and the game then waits for it at its frame throttle.
++      // Only the first microseconds yield: yielding all the way kept a core busy.
 +      if (!spin_started) {
 +        spin_started = true;
 +        spin_start = std::chrono::steady_clock::now();
 +      }
-+      if (wait >= 0x100 && std::chrono::steady_clock::now() - spin_start < kPollBeforeSleep) {
-+        rex::thread::MaybeYield();
++      const auto waited = std::chrono::steady_clock::now() - spin_start;
++      if (wait >= 0x100 && waited < kPollBeforeSleep) {
++        if (waited < kYieldBeforePoll) {
++          rex::thread::MaybeYield();
++        } else {
++          rex::thread::ShortSleep(std::chrono::microseconds(100));
++        }
 +        continue;
 +      }
        if (wait >= 0x100) {
          PrepareForWait();
          if (!REXCVAR_GET(vsync)) {
 diff --git a/src/graphics/d3d12/command_processor.cpp b/src/graphics/d3d12/command_processor.cpp
-index 19874a5..0ddc147 100644
+index 19874a53..0ddc147a 100644
 --- a/src/graphics/d3d12/command_processor.cpp
 +++ b/src/graphics/d3d12/command_processor.cpp
 @@ -959,6 +959,8 @@ bool D3D12CommandProcessor::SetupContext() {
@@ -584,7 +937,7 @@ index 19874a5..0ddc147 100644
            // invalidate all of them.
            texture_cache_bindless_sampler_map_.clear();
 diff --git a/src/graphics/d3d12/graphics_system.cpp b/src/graphics/d3d12/graphics_system.cpp
-index caa77cf..cad984b 100644
+index caa77cf9..cad984b5 100644
 --- a/src/graphics/d3d12/graphics_system.cpp
 +++ b/src/graphics/d3d12/graphics_system.cpp
 @@ -47,4 +47,14 @@ std::unique_ptr<CommandProcessor> D3D12GraphicsSystem::CreateCommandProcessor()
@@ -603,7 +956,7 @@ index caa77cf..cad984b 100644
 +
  }  // namespace rex::graphics::d3d12
 diff --git a/src/graphics/d3d12/shared_memory.cpp b/src/graphics/d3d12/shared_memory.cpp
-index a5c97a0..9da2787 100644
+index a5c97a05..9da27878 100644
 --- a/src/graphics/d3d12/shared_memory.cpp
 +++ b/src/graphics/d3d12/shared_memory.cpp
 @@ -79,6 +79,9 @@ bool D3D12SharedMemory::Initialize() {
@@ -617,7 +970,7 @@ index a5c97a0..9da2787 100644
  
    D3D12_DESCRIPTOR_HEAP_DESC buffer_descriptor_heap_desc;
 diff --git a/src/graphics/graphics_system.cpp b/src/graphics/graphics_system.cpp
-index 8f2fcb0..df6f299 100644
+index 8f2fcb0b..df6f2997 100644
 --- a/src/graphics/graphics_system.cpp
 +++ b/src/graphics/graphics_system.cpp
 @@ -217,6 +217,9 @@ void GraphicsSystem::OnHostGpuLossFromAnyThread([[maybe_unused]] bool is_respons
@@ -632,7 +985,7 @@ index 8f2fcb0..df6f299 100644
  
 diff --git a/src/graphics/null/graphics_system.cpp b/src/graphics/null/graphics_system.cpp
 new file mode 100644
-index 0000000..6e535f7
+index 00000000..6e535f75
 --- /dev/null
 +++ b/src/graphics/null/graphics_system.cpp
 @@ -0,0 +1,49 @@
@@ -686,7 +1039,7 @@ index 0000000..6e535f7
 +
 +}  // namespace rex::graphics::null_gpu
 diff --git a/src/graphics/pipeline/texture/cache.cpp b/src/graphics/pipeline/texture/cache.cpp
-index 76f5600..c6fd03f 100644
+index 76f5600c..c6fd03ff 100644
 --- a/src/graphics/pipeline/texture/cache.cpp
 +++ b/src/graphics/pipeline/texture/cache.cpp
 @@ -302,6 +302,9 @@ void TextureCache::CompletedSubmissionUpdated(uint64_t completed_submission_inde
@@ -700,7 +1053,7 @@ index 76f5600..c6fd03f 100644
  }
  
 diff --git a/src/graphics/plugin_main.cpp b/src/graphics/plugin_main.cpp
-index ec756d3..86ce585 100644
+index ec756d33..86ce5858 100644
 --- a/src/graphics/plugin_main.cpp
 +++ b/src/graphics/plugin_main.cpp
 @@ -14,6 +14,7 @@
@@ -723,7 +1076,7 @@ index ec756d3..86ce585 100644
    if (backend == "any" || backend == "d3d12") {
      return new rex::graphics::d3d12::D3D12GraphicsSystem();
 diff --git a/src/graphics/shared_memory.cpp b/src/graphics/shared_memory.cpp
-index ec0df7c..c544aa3 100644
+index ec0df7c8..c544aa3a 100644
 --- a/src/graphics/shared_memory.cpp
 +++ b/src/graphics/shared_memory.cpp
 @@ -343,8 +343,10 @@ bool SharedMemory::RequestRanges(const std::pair<uint32_t, uint32_t>* ranges, si
@@ -740,7 +1093,7 @@ index ec0df7c..c544aa3 100644
      uint32_t start = ranges[i].first;
      uint32_t length = ranges[i].second;
 diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
-index 001f36b..3170efa 100644
+index 001f36b9..3170efab 100644
 --- a/src/graphics/vulkan/command_processor.cpp
 +++ b/src/graphics/vulkan/command_processor.cpp
 @@ -3894,6 +3894,10 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
@@ -917,7 +1270,7 @@ index 001f36b..3170efa 100644
    // Write.
    if (write_descriptor_set_count) {
 diff --git a/src/input/input_system.cpp b/src/input/input_system.cpp
-index 813bb1c..173ee69 100644
+index 813bb1c9..173ee699 100644
 --- a/src/input/input_system.cpp
 +++ b/src/input/input_system.cpp
 @@ -72,6 +72,7 @@ void InputSystem::SetActiveCallback(std::function<bool()> callback) {
@@ -969,7 +1322,7 @@ index 813bb1c..173ee69 100644
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
 diff --git a/src/input/mnk/mnk_input_driver.cpp b/src/input/mnk/mnk_input_driver.cpp
-index 3f9422d..842cd0c 100644
+index 3f9422dd..842cd0c5 100644
 --- a/src/input/mnk/mnk_input_driver.cpp
 +++ b/src/input/mnk/mnk_input_driver.cpp
 @@ -12,6 +12,7 @@
@@ -1292,7 +1645,7 @@ index 3f9422d..842cd0c 100644
    if (out_state) {
      out_state->packet_number = packet_number_;
 diff --git a/src/input/sdl/sdl_input_driver.cpp b/src/input/sdl/sdl_input_driver.cpp
-index c7c440d..e71c83d 100644
+index c7c440dd..e71c83d5 100644
 --- a/src/input/sdl/sdl_input_driver.cpp
 +++ b/src/input/sdl/sdl_input_driver.cpp
 @@ -10,12 +10,14 @@
@@ -1386,7 +1739,7 @@ index c7c440d..e71c83d 100644
        return;
      }
 diff --git a/src/kernel/xam/apps/xmp_app.cpp b/src/kernel/xam/apps/xmp_app.cpp
-index a5e9088..27a023d 100644
+index a5e9088f..27a023dd 100644
 --- a/src/kernel/xam/apps/xmp_app.cpp
 +++ b/src/kernel/xam/apps/xmp_app.cpp
 @@ -9,6 +9,9 @@
@@ -1438,7 +1791,7 @@ index a5e9088..27a023d 100644
          rex::thread::Sleep(std::chrono::milliseconds(10));
        }
 diff --git a/src/kernel/xam/xam_info.cpp b/src/kernel/xam/xam_info.cpp
-index 1fda053..cbe2b86 100644
+index 1fda0536..cbe2b868 100644
 --- a/src/kernel/xam/xam_info.cpp
 +++ b/src/kernel/xam/xam_info.cpp
 @@ -15,6 +15,7 @@
@@ -1476,7 +1829,7 @@ index 1fda053..cbe2b86 100644
  
  u32 XamGetCurrentTitleId_entry() {
 diff --git a/src/system/runtime.cpp b/src/system/runtime.cpp
-index c10694c..ffdaddc 100644
+index c10694c8..ffdaddc5 100644
 --- a/src/system/runtime.cpp
 +++ b/src/system/runtime.cpp
 @@ -11,6 +11,7 @@
@@ -1512,7 +1865,7 @@ index c10694c..ffdaddc 100644
    }
    if (!file_system_->RegisterDevice(std::move(device))) {
 diff --git a/src/ui/d3d12/d3d12_descriptor_heap_pool.cpp b/src/ui/d3d12/d3d12_descriptor_heap_pool.cpp
-index 650f1d1..18b6479 100644
+index 650f1d14..18b64795 100644
 --- a/src/ui/d3d12/d3d12_descriptor_heap_pool.cpp
 +++ b/src/ui/d3d12/d3d12_descriptor_heap_pool.cpp
 @@ -12,6 +12,7 @@
@@ -1534,7 +1887,7 @@ index 650f1d1..18b6479 100644
      writable_first_->heap = new_heap;
      writable_first_->cpu_start = new_heap->GetCPUDescriptorHandleForHeapStart();
 diff --git a/src/ui/d3d12/d3d12_provider.cpp b/src/ui/d3d12/d3d12_provider.cpp
-index bf8252b..8e61780 100644
+index bf8252b1..8e617805 100644
 --- a/src/ui/d3d12/d3d12_provider.cpp
 +++ b/src/ui/d3d12/d3d12_provider.cpp
 @@ -9,6 +9,7 @@
@@ -1640,7 +1993,7 @@ index bf8252b..8e61780 100644
    }
  
 diff --git a/src/ui/d3d12/d3d12_util.cpp b/src/ui/d3d12/d3d12_util.cpp
-index 28b44a4..2d4430e 100644
+index 28b44a4d..2d4430ec 100644
 --- a/src/ui/d3d12/d3d12_util.cpp
 +++ b/src/ui/d3d12/d3d12_util.cpp
 @@ -113,5 +113,18 @@ void CreateBufferTypedUAV(ID3D12Device* device, D3D12_CPU_DESCRIPTOR_HANDLE hand
@@ -1663,7 +2016,7 @@ index 28b44a4..2d4430e 100644
  }  // namespace util
  }  // namespace rex::ui::d3d12
 diff --git a/src/ui/rex_app.cpp b/src/ui/rex_app.cpp
-index b94fe9e..7199826 100644
+index b94fe9e4..7199826a 100644
 --- a/src/ui/rex_app.cpp
 +++ b/src/ui/rex_app.cpp
 @@ -207,7 +207,9 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
