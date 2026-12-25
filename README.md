@@ -266,6 +266,348 @@ and the PlayStation button drawings, `tools/` build scripts, `docs/` the images 
 
 </details>
 
+## How it's made: the C++
+
+SvR 2008 is a PowerPC program for the Xbox 360. This port turns that program into C++, compiles it for
+PC, and swaps the parts that need the console for code of its own. There's no emulator interpreting or
+translating the game while you play.
+
+| | |
+|---|---|
+| Original program | `default.xex`, title ID `5451080B`, built 24 August 2007 with Xbox 360 SDK 2.0.5632 |
+| Recompiled functions | 29,135 |
+| PowerPC instructions translated | about 2.0 million |
+| C++ made from them | about 4.6 million lines in 128 files |
+| The port's own C++ | about 9,200 lines (without the button picture tables and test tools) |
+| Renderer core, adapted from re:Blue | about 19,300 lines |
+| Game shaders converted | 449 |
+| Language and compiler | C++23, Clang, CMake, Ninja |
+
+The C++ made from the game isn't in this repository: `setup.ps1` makes it on your PC from your own disc
+image. What is here is the port's own code in [`src`](src), the renderer core in
+[`src/reblue`](src/reblue), the hook lists in [`config`](config), and the changes to the libraries in
+[`patches`](patches).
+
+<details>
+<summary><b>From PowerPC to C++</b></summary>
+
+[`xiso_extract.py`](tools/xiso_extract.py) takes `default.xex` out of the disc image, and the ReXGlue SDK's
+`rexglue codegen` finds the functions in it and writes each one as a C++ function named after its
+address. This example is made up, not the game's code, but it's the form everything comes out in:
+
+```cpp
+DEFINE_REX_FUNC(sub_82ABCDE0) {
+  REX_FUNC_PROLOGUE();
+  PPCXERRegister xer{};
+  PPCCRRegister cr6{};
+  PPCRegister r11{};
+  // lwz r11,8(r3)
+  r11.u64 = REX_LOAD_U32(ctx.r3.u32 + 8);
+  // cmpwi cr6,r11,99
+  cr6.compare<int32_t>(r11.s32, 99, xer);
+  // beqlr cr6
+  if (cr6.eq) return;
+  // addi r11,r11,1
+  r11.s64 = r11.s64 + 1;
+  // stw r11,8(r3)
+  REX_STORE_U32(ctx.r3.u32 + 8, r11.u32);
+  // blr
+  return;
+}
+```
+
+- **Every function has the same signature:** `void f(PPCContext& ctx, uint8_t* base)`. `ctx` holds the
+  PowerPC registers and `base` is where the console's 4 GB address space starts in the PC's memory.
+- **Memory is big-endian,** as on the console. `REX_LOAD_U32` and `REX_STORE_U32` are one memory access and
+  one `__builtin_bswap32`.
+- **Function pointers** (virtual calls, callbacks) go through a table with one entry for every
+  instruction address in the program, so an indirect call is a bounds check, a load and a call.
+- **Vector code** (the Xbox 360's VMX128) becomes SSE through SIMDe.
+- **Registers become local variables** wherever they don't leave a function, so Clang can keep them in real
+  CPU registers instead of memory. Some functions do share registers in ways the calling convention
+  doesn't allow for. [`find_shared_registers.py`](tools/native/find_shared_registers.py) finds them, and
+  [`share_registers.toml`](config/share_registers.toml) lists this game's 1,168.
+- **Functions only reached through data** (vtables, callback tables) can't be found by following calls.
+  They're listed in [`pointer_funcs.toml`](config/pointer_funcs.toml).
+
+</details>
+
+<details>
+<summary><b>Changing the game: hooks</b></summary>
+
+There are two ways to change what the game does without editing the generated code.
+
+**Replacing a whole function.** `DEFINE_REX_FUNC` makes `sub_X` a weak symbol, so a normal definition
+elsewhere wins when the program is linked. The original can still be called as `__imp__sub_X`:
+
+```cpp
+REX_HOOK_RAW(sub_82239E68) {
+  // ...the port's code...
+  __imp__sub_82239E68(ctx, base);  // then the game's own
+}
+```
+
+**Stepping in at one instruction.** An entry in [`config/default.toml`](config/default.toml) names an
+address, a C++ function and the registers it gets. The code generator puts the call there. The function
+can change the registers, and an entry can also make the game return or jump when it answers `true`.
+This game has 16 of these:
+
+| Hook | At | File | What it does |
+|---|---|---|---|
+| `SvrPresentIntervalHook` | `0x8223A56C` | [fps_hooks.cpp](src/fps_hooks.cpp) | Logs the present interval the game's D3D is using |
+| `SvrSetFrameRateHook` | `0x824707A8` | [fps_hooks.cpp](src/fps_hooks.cpp) | Turns a request for 30 (25) fps into 60 (50) |
+| `SvrSkip30ModeHook` | `0x82470A18` | [fps_hooks.cpp](src/fps_hooks.cpp) | Skips the game's "drop to 30 fps" function |
+| `SvrFrameSwapHook` | `0x8223ABAC` | [fps_hooks.cpp](src/fps_hooks.cpp) | Counts presented frames for the fps counter |
+| `SvrCaptionFpsShowHook` | `0x822616F0` | [fps_hooks.cpp](src/fps_hooks.cpp) | Cutscene captions: start time worked out as at 30 fps |
+| `SvrCaptionFpsHideHook` | `0x822616A4` | [fps_hooks.cpp](src/fps_hooks.cpp) | Cutscene captions: end time worked out as at 30 fps |
+| `SvrCaptionFpsSegmentHook` | `0x82261818` | [fps_hooks.cpp](src/fps_hooks.cpp) | Cutscene captions: times inside one voice clip |
+| `SvrCaptionFpsStartHook` | `0x8226BD64` | [fps_hooks.cpp](src/fps_hooks.cpp) | Cutscene captions: start of a voice clip |
+| `SvrTextEntryPollHook` | `0x824C6708` | [text_entry.cpp](src/text_entry.cpp) | Tells the port a text entry is open |
+| `SvrEntranceVeilHook` | `0x8233DD98` | [entrance_veil.cpp](src/entrance_veil.cpp) | Skips a constant white overlay at the start of some entrances |
+| `SvrUnlockAllHook` | `0x82579FC0` | [unlock_all.cpp](src/unlock_all.cpp) | Unlock everything: the check of one item |
+| `SvrCameraAspectHook` | `0x8247D170` | [widescreen.cpp](src/widescreen.cpp) | Changes the camera's aspect ratio and field of view |
+| `SvrSkipIntrosLegalHook` | `0x82420358` | [skip_intros.cpp](src/skip_intros.cpp) | Lets the legal screen end early |
+| `SvrSkipIntrosLogoHook` | `0x824201C8` | [skip_intros.cpp](src/skip_intros.cpp) | Skips the logo movie's scene |
+| `SvrPlayableKindHook` | `0x82574AF4` | [unlock_npcs.cpp](src/unlock_npcs.cpp) | Unlock NPCs: reads an NPC as playable |
+| `SvrMovieLoaderTurnHook` | `0x8289E4DC` | [movie_loader.cpp](src/movie_loader.cpp) | Rests the movie loader between bursts |
+
+</details>
+
+<details>
+<summary><b>60 fps at the right speed</b></summary>
+
+The game has its own 60 fps mode and drops to 30 for the heavy parts. It keeps the mode in a struct at
+`0x82E6E458`: the target frame rate, and the time steps everything else moves by. `sub_824707A8` sets it
+and `sub_82470A18` is "drop to 30"; `sub_82470AC0` is "back to 60".
+
+Changing only how often frames are shown made the game draw at 60 while still stepping as if at 30, so
+entrances ran at double speed. [`fps_hooks.cpp`](src/fps_hooks.cpp) keeps the mode itself at 60:
+
+```cpp
+void SvrSetFrameRateHook(PPCRegister& r3) {   // shortened
+  uint32_t requested = r3.u32;
+  if (REXCVAR_GET(svr_60fps) && (requested == 30 || requested == 25))
+    r3.u64 = requested == 30 ? 60 : 50;
+}
+```
+
+The "drop to 30" function is skipped the same way, so the game's own code works out the right time steps.
+
+One thing didn't follow the mode. Cutscene captions are timed in 30 fps frames, so at 60 fps they came
+at half their time. The caption code is therefore told 30 when it reads the target frame rate, and
+nothing else is.
+
+</details>
+
+<details>
+<summary><b>Keeping the CPU cool</b></summary>
+
+While the game waits for the GPU it calls `sub_82239E68` over and over. On the console each call rests the
+processor for a moment. Recompiled, those instructions do nothing, so the loop ran a core flat out, and
+the lighter the scene the longer it waited: menus ran hotter than matches.
+[`gpu_wait.cpp`](src/gpu_wait.cpp) gives the wait back its rest:
+
+```cpp
+REX_HOOK_RAW(sub_82239E68) {   // shortened
+  thread_local Clock::time_point wait_start{};
+  thread_local Clock::time_point last_call{};
+
+  const auto now = Clock::now();
+  if (now - last_call > kNewWaitGap) wait_start = now;  // 200 us: a new wait
+  if (now - wait_start < kYieldFirst) {                 // 50 us
+    rex::thread::MaybeYield();
+  } else {
+    rex::thread::ShortSleep(kSleepStep);                // 100 us
+  }
+  last_call = Clock::now();
+
+  __imp__sub_82239E68(ctx, base);
+}
+```
+
+Most waits end within microseconds, so it only yields at first and a frame isn't made late. After that
+it sleeps in short steps.
+
+- The SDK's timer thread also spun between ticks. The SDK patch makes it sleep.
+
+</details>
+
+<details>
+<summary><b>Loading</b></summary>
+
+The loader itself is left as it is in SvR 2008. The movie player isn't: its
+background loader (`sub_8289E370`) refills its buffer in 128 KB turns as fast as the disk allows, which on a PC
+means a core running flat out. [`movie_loader.cpp`](src/movie_loader.cpp) lets it rest 1 ms after four
+turns in a row. It can still read more than 100 MB a second.
+
+</details>
+
+<details>
+<summary><b>The renderer</b></summary>
+
+Microsoft's Direct3D library for the Xbox 360 is built into the game's program, so it was recompiled
+with everything else. The port leaves it running: it still owns every graphics object and all its own
+state, and its command stream goes to a GPU that only keeps it in step and draws nothing. The renderer
+watches the calls and draws the same thing on your graphics card.
+
+```cpp
+// The renderer's function (reading the state the call is about to consume), then the game's.
+#define SVR_HOOK_BEFORE(subroutine, function)                    \
+  REX_EXTERN(__imp__##subroutine);                               \
+  extern "C" REX_FUNC(subroutine) {                              \
+    PPCContext svr_args;                                         \
+    ::svr::CopyArgs(svr_args, ctx);                              \
+    rex::ppc::HostToGuestFunction<function>(svr_args, base);     \
+    __imp__##subroutine(ctx, base);                              \
+  }
+```
+
+[`svr_hook.h`](src/native/svr_hook.h) has that macro and two like it for after the call and for its result.
+[`svr_d3d_names.h`](src/native/svr_d3d_names.h) gives the functions their names in this game:
+
+| Direct3D call | In this game |
+|---|---|
+| `D3DDevice_Swap` | `sub_8223A960` |
+| `D3DDevice_Clear` | `sub_8224E9D8` |
+| `D3DDevice_SetRenderTarget` | `sub_822407E0` |
+| `D3DDevice_DrawIndexedVertices` | `sub_825AB7D0` |
+| `D3DDevice_BeginVertices` | `sub_825AAF28` |
+| `D3DDevice_Resolve` | `sub_82249340` |
+
+**Geometry** ([`svr_geometry.cpp`](src/native/svr_geometry.cpp)). At each draw the renderer reads the vertex
+streams' addresses out of the game's device object, swaps the bytes and uploads the data. To know whether
+a buffer changed it hashes it with XXH3: in full every 8 frames, and 16 samples of 64 bytes in between
+(small buffers always in full). Buffers that keep changing go through an upload ring instead of being cached.
+
+**Textures** ([`native_texture_mirror.cpp`](src/reblue/gpu/native_texture_mirror.cpp),
+[`svr_resources.cpp`](src/native/svr_resources.cpp)). Xbox 360 textures are stored in tiles, so they're
+untiled and converted, then checked for changes the same way. One that has just changed is hashed in
+full until it has held still for two checks, because the game may still be writing it on another thread.
+
+**Render targets.** The console draws into 10 MB of fast memory and copies ("resolves") the result out.
+Here targets are normal ones at the resolution you choose, and a resolve is a copy between them.
+
+A few copies matter to the game's own code too: it reads a created superstar's photo back with the
+CPU. One-off copies like that are read back from the GPU and written into guest memory. Targets that
+are copied every frame are left alone, since each read-back makes the CPU wait.
+
+**Shaders.** The game's 449 shaders are Xbox 360 GPU microcode. XenosRecomp turns them into HLSL, and
+DXC compiles that to DXIL for Direct3D 12 and SPIR-V for Vulkan. They ship in one zstd-compressed cache and
+are found by hash with a binary search.
+
+**Pipelines** ([`svr_pipeline_store.cpp`](src/native/svr_pipeline_store.cpp)). Compiling a pipeline the first
+time it's drawn stalls the frame. Each one the game needs is remembered in `pipelines.bin` by the hashes
+of its shaders and vertex layout, and compiled in the background on the next start, on one to three
+low-priority threads. A draw is never skipped to wait for one.
+
+**Threaded recording** ([`svr_command_stream.cpp`](src/native/svr_command_stream.cpp)). The game runs its
+logic and its drawing on the same thread, and much of the drawing is spent inside the graphics driver.
+`SvrCommandStream` looks like a normal command list, but only copies each call into a ring of 64 blocks
+of 1 MB. A worker thread replays them into the real list. It's a single-producer queue on two
+`std::atomic` positions with `wait` and `notify`, and it hands work over every 48 draws, since waking the
+worker for each draw cost more than it saved.
+
+**Wide and tall screens** ([`widescreen.cpp`](src/widescreen.cpp)). A hook in the camera setup changes the
+aspect ratio, and on screens taller than 16:9 the field of view too, so you see more of the arena
+instead of a stretched picture. The 2D (menus, health bars) is fitted separately, by moving its vertices
+as they're drawn.
+
+</details>
+
+<details>
+<summary><b>Hooks made for this game's own quirks</b></summary>
+
+#### Unlock NPCs
+
+The roster is 93 records of 0xE4 bytes, and one byte in each says what kind of character it is: 1 a
+playable superstar, 2 an NPC. Two functions read it, and only one should change: the character select's
+"is this character playable" check. The other sizes the people in the ring, and an NPC it takes for a
+wrestler stands there about five times too big. So the hook sits inside the first function, right after
+it loads the byte ([`unlock_npcs.cpp`](src/unlock_npcs.cpp)):
+
+```cpp
+void SvrPlayableKindHook(PPCRegister& r11) {
+  if (REXCVAR_GET(svr_unlock_npcs) && (r11.u64 & 0xFF) == 2)
+    r11.u64 = 1;
+}
+```
+
+The roster itself is never written, so nothing can end up in a save.
+
+#### The white veil in entrances
+
+Some entrance scripts start with a full-screen additive white overlay that never fades, which washed
+out the opening shot. [`entrance_veil.cpp`](src/entrance_veil.cpp) reads the overlay's script data
+from guest memory when the game is about to draw it and skips only that kind (additive and constant).
+Flashes that rise and fall still play.
+
+#### Languages
+
+The disc has complete Spanish, German and Italian text, but this build lists only English as
+available. [`language.cpp`](src/language.cpp) hooks the function that gives out that list
+(`sub_82443E48`) and puts the language you chose first.
+
+</details>
+
+<details>
+<summary><b>Updates</b></summary>
+
+[`updater.cpp`](src/updater.cpp) asks GitHub for the newest release, downloads the zip, checks each
+file's CRC-32, backs up your saves, and only then swaps the files in. The running program can't be
+overwritten, so files are renamed aside first, and put back if anything fails.
+
+</details>
+
+<details>
+<summary><b>Two programs, and changes to the SDK</b></summary>
+
+The renderer picks its graphics API when it's compiled, so there are two programs: `svr2008.exe` for
+Direct3D 12 and `svr2008_vulkan.exe` for Vulkan. [`graphics_api.h`](src/graphics_api.h) decides before `main`
+which should run and starts the other if needed. On "auto" that's Direct3D 12 on Windows and Vulkan on
+the Steam Deck, which it recognises by Wine's `wine_get_version`.
+
+[`patches/rexglue-sdk.patch`](patches/rexglue-sdk.patch) has the changes to the ReXGlue SDK (v0.10.0):
+
+- A **null graphics system**, which lets the game's Direct3D run without the Xbox 360 GPU being emulated.
+- The **`share_register_functions`** option for the code generator (above).
+- **`rex::thread::ShortSleep`**, and a timer queue that sleeps between ticks instead of spinning.
+- **XMA audio** fixes in the decoder (`xma_context.cpp`).
+- **Keyboard and mouse** as a controller, with key combinations.
+
+</details>
+
+<details>
+<summary><b>Which file does what</b></summary>
+
+| File | What it's for |
+|---|---|
+| [`src/gpu_wait.cpp`](src/gpu_wait.cpp) | The game's wait for the GPU |
+| [`src/fps_hooks.cpp`](src/fps_hooks.cpp) | 60 fps, captions, frame counter |
+| [`src/movie_loader.cpp`](src/movie_loader.cpp) | The movie player's loader |
+| [`src/widescreen.cpp`](src/widescreen.cpp) | The camera on wide and tall screens |
+| [`src/skip_intros.cpp`](src/skip_intros.cpp) | Skip intros |
+| [`src/unlock_all.cpp`](src/unlock_all.cpp) | Unlock everything |
+| [`src/unlock_npcs.cpp`](src/unlock_npcs.cpp) | Unlock NPCs |
+| [`src/entrance_veil.cpp`](src/entrance_veil.cpp) | The white overlay in entrances |
+| [`src/language.cpp`](src/language.cpp) | Text languages |
+| [`src/text_entry.cpp`](src/text_entry.cpp) | Typing names on the Steam Deck |
+| [`src/pad_icons.cpp`](src/pad_icons.cpp) | Button pictures for your controller |
+| [`src/key_glyphs.cpp`](src/key_glyphs.cpp) | Key pictures for the keyboard |
+| [`src/settings_menu.h`](src/settings_menu.h) | The F1 menu |
+| [`src/updater.cpp`](src/updater.cpp) | The in-game updater |
+| [`src/graphics_api.h`](src/graphics_api.h) | Direct3D 12 or Vulkan |
+| [`src/game_locator.cpp`](src/game_locator.cpp) | Finds your disc image |
+| [`src/input_script.cpp`](src/input_script.cpp) | Scripted input for tests |
+| [`src/native`](src/native) | The part of the renderer written for these games |
+| [`src/reblue`](src/reblue) | The renderer core, adapted from re:Blue |
+
+**Finding problems.** [`crash_trace.cpp`](src/native/crash_trace.cpp) writes the stacks of a crash, and of
+every thread when no frame has appeared for 10 seconds. [`svr_frame_diag.cpp`](src/native/svr_frame_diag.cpp)
+splits slow frames into their causes, and [`svr_draw_log.cpp`](src/native/svr_draw_log.cpp) lists a frame's
+draws.
+
+</details>
+
 ## Credits
 
 - [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) by Tom Clay, derived from
