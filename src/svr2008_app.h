@@ -10,10 +10,16 @@
 #include <rex/rex_app.h>
 #include <rex/runtime.h>
 #include <rex/system/gpu_plugin.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xam/user_profile.h>
+#include <rex/system/xfile.h>
 #include <rex/input/input_system.h>
 #include <rex/ui/keybinds.h>
 
+#include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <memory>
 
@@ -162,6 +168,8 @@ class Svr2008App : public rex::ReXApp {
 #if defined(_WIN32)
     REXLOG_INFO("Graphics API: {}", svr::GraphicsApiDescription());
 #endif
+    // A mod's own saves (mods.h) are copied in the first time it's used.
+    svr::ModsInstallContent(runtime()->kernel_state(), runtime()->user_data_root());
     frame_dumper_.Start(runtime()->graphics_system());
     if (REXCVAR_GET(svr_high_priority))
       SvrSetHighPriority(true);
@@ -186,7 +194,10 @@ class Svr2008App : public rex::ReXApp {
     update.settings_file = "svr2008.toml";
     update.current_version = SVR_VERSION;
     update.game_dir = rex::filesystem::GetExecutableFolder();
-    update.user_data = runtime()->user_data_root();
+    // The player's own saves, also while a mod plays with saves of its own (OnConfigurePaths).
+    update.user_data = player_user_data_.empty() ? runtime()->user_data_root() : player_user_data_;
+    update.mod_user_data = update.user_data.parent_path() /
+                           (update.user_data.filename().string() + "-mods");
     updater_ = std::make_unique<svr::Updater>(std::move(update));
     if (REXCVAR_GET(svr_check_updates))
       updater_->StartCheck();
@@ -206,6 +217,52 @@ class Svr2008App : public rex::ReXApp {
     REXLOG_INFO("Input: controllers {}", shared ? "all on player 1" : "separate players");
   }
 
+  // The game is saving: a file of its save is open for writing, or the old save is already deleted
+  // and the new one isn't there yet (the game replaces the whole save). Exit game waits for it.
+  bool WritingSave() {
+    auto* kernel = runtime() ? runtime()->kernel_state() : nullptr;
+    if (!kernel)
+      return false;
+    using namespace std::chrono_literals;
+    namespace fs = std::filesystem;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - saves_checked_ > 1s)
+      most_saves_ = 0;
+    saves_checked_ = now;
+    // A save's folder that is gone since the last look, or brand new, is being replaced. Only the
+    // folder above it is read: a look inside could get in the way of the game's own delete.
+    char folder[40];
+    std::snprintf(folder, sizeof(folder), "%016llX/%08X/00000001",
+                  static_cast<unsigned long long>(kernel->user_profile()->xuid()),
+                  kernel->title_id());
+    size_t saves = 0;
+    bool fresh = false;
+    std::error_code ec;
+    for (fs::directory_iterator it(runtime()->user_data_root() / folder, ec), end; !ec && it != end;
+         it.increment(ec)) {
+      std::error_code no_time;
+      const auto age = fs::file_time_type::clock::now() - it->last_write_time(no_time);
+      fresh |= !no_time && age >= 0s && age < 1s;
+      ++saves;
+    }
+    most_saves_ = std::max(most_saves_, saves);
+    if (fresh || saves < most_saves_)
+      return true;
+
+    rex::thread::global_critical_region region;
+    const auto lock = region.TryAcquire();  // never waits for the game here
+    if (!lock.owns_lock())
+      return false;
+    using Access = rex::filesystem::FileAccess;
+    constexpr uint32_t kWrite = Access::kGenericAll | Access::kGenericWrite |
+                                Access::kFileWriteData | Access::kFileAppendData;
+    for (const auto& file : kernel->object_table()->GetObjectsByType<rex::system::XFile>())
+      if ((file->file_access() & kWrite) &&
+          file->entry()->absolute_path().starts_with("\\Device\\Content\\"))
+        return true;
+    return false;
+  }
+
   void OnShutdown() override {
 #if defined(SVR_NATIVE_RENDERER)
     overlay_drawer_ = nullptr;
@@ -213,6 +270,7 @@ class Svr2008App : public rex::ReXApp {
     rex::ui::UnregisterBind("bind_fps_counter");
     rex::ui::UnregisterBind("bind_svr_settings");
     rex::ui::UnregisterBind("bind_svr_drawlog");
+    rex::ui::UnregisterBind("bind_svr_mods");
     settings_menu_.reset();
     updater_.reset();  // stops a download in progress
     fps_counter_.reset();
@@ -313,9 +371,22 @@ class Svr2008App : public rex::ReXApp {
     hooks.window = window();
     hooks.updater = [this] { return updater_.get(); };
     hooks.quit = [this] { app_context().QuitFromUIThread(); };
+    // Exit game: what the window's close button does (ReXApp::OnClosing), once the menu is done
+    // drawing.
+    hooks.exit = [this] {
+      app_context().CallInUIThreadDeferred([this] {
+        if (window())
+          window()->RequestClose();
+      });
+    };
+    hooks.saving = [this] { return WritingSave(); };
     settings_menu_ = std::make_unique<SettingsMenuDialog>(
         drawer, "WWE SmackDown vs. Raw 2008   v" SVR_VERSION,
         rex::filesystem::GetExecutableFolder() / "svr2008.toml", std::move(hooks));
+    rex::ui::RegisterBind("bind_svr_mods", "F5", "Open the Mods page", [this] {
+      if (settings_menu_)
+        settings_menu_->ToggleMods();
+    });
     rex::ui::RegisterBind("bind_svr_settings", "F1", "Open the settings menu", [this] {
       if (settings_menu_)
         settings_menu_->Toggle();
@@ -345,6 +416,8 @@ class Svr2008App : public rex::ReXApp {
   // runs with no arguments, also on Steam Deck through Proton. Settings: svr2008.toml there too.
   void OnConfigurePaths(rex::PathConfig& paths) override {
     const auto exe_dir = rex::filesystem::GetExecutableFolder();
+    // Mods (mods.h): found now, put in front of the game's files when those are mounted.
+    svr::ModsInit(exe_dir / "mods", paths.config_path);
     if (paths.game_data_root.empty())
       paths.game_data_root = svr::LocateGameData(exe_dir);
     if (REXCVAR_GET(user_data_root).empty()) {
@@ -356,6 +429,19 @@ class Svr2008App : public rex::ReXApp {
           paths.cache_root = paths.user_data_root / "cache";
       }
     }
+    // A mod with a save of its own plays with saves of its own, next to the player's:
+    // userdata-mods\<mod>. The player's own saves stay as they are.
+    player_user_data_ = paths.user_data_root;
+    if (const auto mod_data = svr::ModsUserData(paths.user_data_root); !mod_data.empty()) {
+      std::error_code ec;
+      std::filesystem::create_directories(mod_data, ec);
+      if (!ec) {
+        REXLOG_INFO("Mods: saves of the mod's own in {}", mod_data.string());
+        paths.user_data_root = mod_data;
+        if (REXCVAR_GET(cache_root).empty())
+          paths.cache_root = mod_data / "cache";
+      }
+    }
   }
 
  private:
@@ -364,6 +450,10 @@ class Svr2008App : public rex::ReXApp {
   std::unique_ptr<FpsCounterDialog> fps_counter_;
   std::unique_ptr<SettingsMenuDialog> settings_menu_;
   std::unique_ptr<svr::Updater> updater_;
+  // WritingSave: the saves on disk, and when it last looked.
+  size_t most_saves_ = 0;
+  std::chrono::steady_clock::time_point saves_checked_;
+  std::filesystem::path player_user_data_;  // before a mod's own saves replace it
 #if defined(SVR_NATIVE_RENDERER)
   bd::gpu::ImGuiOverlayDrawer* overlay_drawer_ = nullptr;  // owned by the ImGui drawer
   std::atomic<bool> overlay_capture_pending_{false};

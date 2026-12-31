@@ -4,14 +4,14 @@ The Xbox 360 version of **WWE SmackDown vs. Raw 2008**, recompiled to run native
 and the Steam Deck: no emulator, **60 fps**, up to **8K**.
 
 **The goal is simple: bring the game back so people can play it again, natively on PC at 60 fps.**
-It's the same game you remember, with no mods, roster changes or reworked gameplay: only what it needs
-to run well on today's hardware.
+It's the same game you remember, with no roster changes or reworked gameplay: only what it needs to
+run well on today's hardware. Mods are up to you ([Mods](#mods)).
 
 > **You need your own copy of the game.** It runs from a disc image (`.iso`) of your own SvR 2008
 > disc. None of the disc's files are in this project or its downloads, and it does not condone
 > piracy: please buy the game.
 >
-> **Version 3.2, still updated.** Run into a problem?
+> **Version 3.3, still updated.** Run into a problem?
 > [Open an issue](https://github.com/nefariousjosiah/WWE-SVR2008-RECOMP/issues) with `game.log` from
 > the game's folder, your graphics card and a screenshot.
 
@@ -54,6 +54,8 @@ to run well on today's hardware.
   soon as you pick up the other one, or choose them in **Controls** > **Button prompts**.
 - **Skip the intros if you like:** the original intros stay on; **Intros** > **Skip to title
   screen** starts the game at Press START.
+- **Mods** ([Mods](#mods)): extract them into the `mods` folder and switch them on or off in the
+  game. A mod with its own save never touches yours.
 - **Unlock everything** if you'd rather just play: every superstar, arena, attire and move, as if
   bought in the Shop.
 - **Unlock NPCs:** the commentators, referees, ring announcers, Stephanie McMahon, Teddy Long,
@@ -71,6 +73,8 @@ to run well on today's hardware.
   <img src="docs/screenshots/ultrawide-21x9.jpg" width="32%" alt="SvR 2008 filling a 21:9 ultrawide screen">
 </p>
 
+- **v3.3:** **Mods:** a `mods` folder, and a Mods page (**F5**) to switch each one on or off
+  ([Mods](#mods)). New **Exit game** in the settings menu (**F1**): hold it to close the game.
 - **v3.2:** Much lower CPU use: about a quarter of what it was in the menus, and less than half in
   matches.
 - **v3.1:** **Unlock NPCs** makes the commentators, referees, ring announcers, Stephanie, Teddy
@@ -102,8 +106,8 @@ Every release and what changed:
    code-signed).
 
 **In game:** **F1** (or **Back + Start** on a controller, **Share + Options** on PlayStation) opens
-the settings menu, and **F2** shows or hides the FPS counter. Your saves are in the `userdata`
-folder: back it up to keep your career and created superstars.
+the settings menu, **F2** shows or hides the FPS counter and **F5** opens the Mods page. Your saves
+are in the `userdata` folder: back it up to keep your career and created superstars.
 
 You need Windows 10 or 11 (64-bit), a graphics card with Direct3D 12 or Vulkan (AMD, NVIDIA or
 Intel, with a recent driver) and the USA / Europe release of the game (title ID `5451080B`, media
@@ -112,11 +116,17 @@ ID `5E35F037`, about 7.8 GB).
 <details>
 <summary><b>Settings, controllers and keyboard</b></summary>
 
-- **The settings menu:** resolution (Auto, 480p, 720p, 1080p, 1440p, 4K, 8K), graphics API (Auto,
+- **The settings menu:** **Mods**, resolution (Auto, 480p, 720p, 1080p, 1440p, 4K, 8K), graphics API (Auto,
   Direct3D 12, Vulkan), fullscreen or window, 60 or 30 fps, **Screen shape**, **Edge blur**,
   **Background blur**, FPS counter, sound, **Language**, **Unlock everything**, **Unlock NPCs**,
   **Intros**, **Controls** (button prompts, keyboard controls, controllers, keyboard and mouse
-  setup), CPU priority and updates. Saved in `svr2008.toml`.
+  setup), CPU priority, updates and **Exit game**. Saved in `svr2008.toml`.
+- **Exit game:** at the bottom of the settings menu. Hold A, Enter or the left mouse button for a
+  second and a half and the game closes; a short press does nothing, so you can't quit by accident. If
+  the game is saving at that moment, the save is finished first.
+
+  <img src="docs/exit-game.png" width="440" alt="Exit game in the settings menu, half way through the hold">
+
 - **Language:** the game's text and menus in English, Español, Deutsch or Italiano (the commentary is
   English only, and the SvR 2008 disc has no French). Pick one and press A twice to restart straight
   into it.
@@ -194,10 +204,73 @@ The Windows release runs through Proton, Steam's compatibility layer: 720p at 60
 ## Updating
 
 Open the settings menu, go to **Update** and press **A** to see what's new, **A** again to install,
-then **Restart now**. Your `userdata` (saves, profiles, created superstars), settings and disc image
-are kept, and your saves are also copied to `save_backups` first; if anything goes wrong, the version
-you had is put back. **Check for updates: Off** keeps the game offline (the check only asks GitHub
+then **Restart now**. Your `userdata` (saves, profiles, created superstars), settings, mods and disc
+image are kept, and your saves (the mods' own too) are also copied to `save_backups` first; if
+anything goes wrong, the version you had is put back. **Check for updates: Off** keeps the game offline (the check only asks GitHub
 for the latest release). Coming from v0.1? Download the new zip once by hand.
+
+## Mods
+
+Mods swap some of the game's files for their own: superstars, attires, arenas, entrance videos.
+Extract them into the `mods` folder next to `svr2008.exe` and they're in the game, and you switch
+each one on or off from inside the game. Your disc image is never changed. No mods come with this
+download: you get them from the people who make them.
+
+<p align="center">
+  <img src="docs/mods/mods-page.jpg" width="720" alt="The Mods page (F5) in SvR 2008, with two small test mods">
+</p>
+
+*The Mods page, with two small test mods made for this picture.*
+
+> [!WARNING]
+> **Problems a mod already has will happen here too.** If a mod crashes or has bugs on an Xbox 360, that's the
+> mod's fault, not this port's. Check the mod's own page for known issues first.
+
+### Adding a mod
+
+1. Open the **`mods`** folder next to `svr2008.exe` (in the game: **F5** > **Open mods folder**).
+2. **Extract the mod into a folder of its own in `mods`** with [7-Zip](https://www.7-zip.org) or
+   Windows. It doesn't matter how deep the game's folders (`pac`, `movies`, `sound`) are inside it.
+3. **Start the game.** The corner shows how many mods are on.
+4. If the mod comes with a save, choose **Yes** when the game asks about a storage device: that loads
+   the mod's save.
+
+On the Steam Deck, extract the mod in Desktop Mode, then go back to Game Mode.
+
+### Playing with or without a mod
+
+- **F5**, or **Mods** at the top of the settings menu (**F1**, **Back + Start**, **Share + Options**
+  on PlayStation), lists every mod with **On** or **Off**. Switch one, then **Restart now**.
+- **To play the original game,** switch the mod **Off** and restart.
+- **A mod that comes with a save gets saves of its own,** in `userdata-mods\<mod name>`. Your saves
+  in `userdata` are not opened, changed or replaced while that mod is on.
+- **Any other mod plays on your normal saves,** so what you earn with it on is kept when you switch it
+  off.
+- **Updates leave all of it alone,** and back up your saves and the mods' saves first.
+
+<details>
+<summary><b>Which mods work</b></summary>
+
+- **Mods made of game files for the Xbox 360 version** are the ones this is for: their files replace
+  the game's files with the same path (`pac\ch\ch12.pac`) or name, and new files are added. The game's
+  `.arc` tables are rebuilt to match. If a mod comes with its own, leave them in:
+  some mods need them.
+- **Changes to the game's program** (`default.xex`) can't apply, because the program is recompiled
+  into `svr2008.exe`. The Mods page says when a mod has one; the rest of the mod still works.
+- **Mods for the PlayStation 2, PlayStation 3, PSP or Wii version** don't work: their files are
+  different.
+- **Several mods at once:** they load in alphabetical order; when two replace the same file, the later
+  one wins. Only one mod's save is used at a time.
+- **Arenas made for a different SmackDown game** are left out, since they would crash the game.
+
+</details>
+
+| What you see | What to do |
+|---|---|
+| **Can't use**: "it's still packed" | The `.rar`, `.7z` or `.zip` is in `mods` as downloaded: extract it there, then delete the archive. |
+| The mod isn't on the Mods page | It needs a folder of its own inside `mods`; loose files aren't used. |
+| Nothing changed in the game | Check the mod is **On** and that you restarted. `game.log` lists what each mod replaced, on lines starting with `Mods:`. |
+| Something in a mod doesn't work | [Open an issue](https://github.com/nefariousjosiah/WWE-SVR2008-RECOMP/issues) with the mod's name and `game.log`. |
 
 ## Troubleshooting
 
@@ -278,7 +351,7 @@ translating the game while you play.
 | Recompiled functions | 29,135 |
 | PowerPC instructions translated | about 2.0 million |
 | C++ made from them | about 4.6 million lines in 128 files |
-| The port's own C++ | about 9,200 lines (without the button picture tables and test tools) |
+| The port's own C++ | about 10,900 lines (without the button picture tables and test tools) |
 | Renderer core, adapted from re:Blue | about 19,300 lines |
 | Game shaders converted | 449 |
 | Language and compiler | C++23, Clang, CMake, Ninja |
@@ -550,7 +623,21 @@ available. [`language.cpp`](src/language.cpp) hooks the function that gives out 
 </details>
 
 <details>
-<summary><b>Updates</b></summary>
+<summary><b>Mods and updates</b></summary>
+
+A mod is a folder of replacement files. [`mods.cpp`](src/mods.cpp) puts a virtual file system device in
+front of the disc: `ResolvePath` answers with the mod's file when there is one, and with the disc's
+otherwise. The disc image is never changed.
+
+The game doesn't look inside its `.pac` files to find things. It reads one table, `plist360.arc`, with
+the place and size of everything in all of them, so a modded `.pac` with anything moved or made bigger
+would load garbage. The port builds that table again from the `.pac` files actually in use. If a mod
+comes with a table of its own, that one is checked too, because some mods only have the right values
+there.
+
+Files made for a different SmackDown game crash this one, because it looks up parts by number and the
+numbers differ. So before an arena is used, its numbers are checked against the ones that all of the
+disc's own arenas have.
 
 [`updater.cpp`](src/updater.cpp) asks GitHub for the newest release, downloads the zip, checks each
 file's CRC-32, backs up your saves, and only then swaps the files in. The running program can't be
@@ -568,6 +655,7 @@ the Steam Deck, which it recognises by Wine's `wine_get_version`.
 
 [`patches/rexglue-sdk.patch`](patches/rexglue-sdk.patch) has the changes to the ReXGlue SDK (v0.10.0):
 
+- A place in the **virtual file system** where another device can be put in front of the disc (used by mods).
 - A **null graphics system**, which lets the game's Direct3D run without the Xbox 360 GPU being emulated.
 - The **`share_register_functions`** option for the code generator (above).
 - **`rex::thread::ShortSleep`**, and a timer queue that sleeps between ticks instead of spinning.
@@ -594,6 +682,7 @@ the Steam Deck, which it recognises by Wine's `wine_get_version`.
 | [`src/pad_icons.cpp`](src/pad_icons.cpp) | Button pictures for your controller |
 | [`src/key_glyphs.cpp`](src/key_glyphs.cpp) | Key pictures for the keyboard |
 | [`src/settings_menu.h`](src/settings_menu.h) | The F1 menu |
+| [`src/mods.cpp`](src/mods.cpp) | The Mods section |
 | [`src/updater.cpp`](src/updater.cpp) | The in-game updater |
 | [`src/graphics_api.h`](src/graphics_api.h) | Direct3D 12 or Vulkan |
 | [`src/game_locator.cpp`](src/game_locator.cpp) | Finds your disc image |

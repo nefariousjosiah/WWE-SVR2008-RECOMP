@@ -12,6 +12,7 @@
 #include <cfloat>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -23,6 +24,7 @@
 #include <vector>
 
 #include "keyboard_setup.h"
+#include "mods.h"
 #include "updater.h"
 
 #if defined(_WIN32)
@@ -44,6 +46,8 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
     std::function<void(bool)> set_fps_counter;
     std::function<svr::Updater*()> updater;  // nullptr until the game has started
     std::function<void()> quit;               // after the updater started the new version
+    std::function<void()> exit;    // Exit game: closes the game as its window's close button does
+    std::function<bool()> saving;  // the game is writing a save file right now
     // Every controller the game sees (SDL: PlayStation, Switch, Xbox...), in XInput button bits,
     // read even while the game's own input is off. XInput alone only sees Xbox-style pads.
     std::function<bool(uint16_t& buttons, int16_t& lx, int16_t& ly)> read_pad;
@@ -70,25 +74,56 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
 #endif
   }
 
-  void Toggle() { open_ ? Close() : Open(); }
+  void Toggle() {
+    if (!exiting_)
+      open_ ? Close() : Open();
+  }
+  // F5: straight to the Mods page, or closes it.
+  void ToggleMods() {
+    if (exiting_)
+      return;
+    if (open_ && mods_page_) {
+      Close();
+      return;
+    }
+    if (!open_)
+      Open();
+    OpenModsPage();
+  }
   // Game input stays off while the menu is open, and until the buttons used to close it are released.
   bool BlocksGameInput() const { return open_ || hold_; }
 
  protected:
   void OnDraw(ImGuiIO& io) override {
-    const Pad pad = ReadPad();
-    // Developer aid: SVR_OPEN_MENU_AT_MS=<ms> opens the menu once that long after start (screenshots
-    // and tests without keyboard focus).
-    static const long long open_at = [] {
-      const char* v = std::getenv("SVR_OPEN_MENU_AT_MS");
+    Pad pad = ReadPad();
+    // Developer aid: SVR_OPEN_MENU_AT_MS=<ms>[,<row>[,<hold>]] opens the menu once that long after
+    // start, on that row, and a second later holds A for <hold> ms (screenshots and tests without
+    // keyboard focus).
+    static const auto start = Clock::now();
+    static const char* const open_spec = std::getenv("SVR_OPEN_MENU_AT_MS");
+    if (open_spec) {
+      static long long at = -1, hold = 0;
+      static int row = 0;
+      static const bool parsed = std::sscanf(open_spec, "%lld,%d,%lld", &at, &row, &hold) > 0;
+      static bool opened = false;
+      const auto ms =
+          std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
+      if (parsed && !opened && ms >= at) {
+        opened = true;
+        Open();
+        selected_ = std::clamp(row, 0, kRows - 1);
+      }
+      pad.a |= opened && ms >= at + 1000 && ms < at + 1000 + hold;
+    }
+    // SVR_OPEN_MODS_AT_MS: the same for the Mods page.
+    static const long long mods_at = [] {
+      const char* v = std::getenv("SVR_OPEN_MODS_AT_MS");
       return v ? std::atoll(v) : -1LL;
     }();
-    static const auto start = Clock::now();
-    static bool auto_opened = false;
-    if (open_at >= 0 && !auto_opened &&
-        Clock::now() - start >= std::chrono::milliseconds(open_at)) {
-      auto_opened = true;
-      Open();
+    static bool mods_opened = false;
+    if (mods_at >= 0 && !mods_opened && Clock::now() - start >= std::chrono::milliseconds(mods_at)) {
+      mods_opened = true;
+      ToggleMods();
     }
     if (controls_.DevAutoOpen()) {  // the Controls page's own
       Open();
@@ -102,6 +137,7 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
       last_ = pad;
       if (!open_) {
         DrawUpdateNotice(io);
+        DrawModsNotice(io);
         return;
       }
     }
@@ -113,6 +149,7 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
 
  private:
   enum RowId {
+    kMods,
     kResolution,
     kGraphicsApi,
     kDisplay,
@@ -130,6 +167,7 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
     kPriority,
     kCheckUpdates,
     kUpdate,
+    kExit,
     kClose,
     kRows
   };
@@ -146,6 +184,10 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
 
   const std::vector<Row>& Rows() const {
     static const std::vector<Row> rows = {
+        {"Mods", {},
+         "Mods replace the game's own files. Extract a mod into the mods folder next to "
+         "svr2008.exe, as a folder of its own. Press A (or F5 at any time) to see your mods and "
+         "switch them on or off."},
         {"Resolution",
          {"Auto (recommended)", "480p (low-end PCs)", "720p (original)", "1080p", "1440p", "4K",
           "8K"},
@@ -202,6 +244,9 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
          "At startup the game asks GitHub whether a newer version of this port is out. Nothing is "
          "downloaded unless you choose Update."},
         {"Update", {}, ""},  // value and hint from the updater
+        {"Exit game", {},
+         "Closes the game. Hold A, Enter or the left mouse button until the bar is full: a short "
+         "press does nothing. Anything you haven't saved in the game is lost."},
         {"Close", {}, "Back to the game. Your settings are saved."},
     };
     return rows;
@@ -210,6 +255,7 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
   void Open() {
     open_ = true;
     selected_ = 0;
+    mods_page_ = false;
     values_[kResolution] = ResolutionRow(std::atoi(Get("svr_render_scale").c_str()));
     std::string api = Get("svr_graphics_api");
     std::erase(api, '"');
@@ -507,8 +553,8 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
         return confirm_update_
                    ? "Press again to download and install version " + u->latest_version() +
                          " now. Your saves are copied to the save_backups folder first, and your "
-                         "saves, settings and disc image are kept."
-                   : status + " You have " SVR_VERSION ". Updating keeps your saves, settings "
+                         "saves, settings, mods and disc image are kept."
+                   : status + " You have " SVR_VERSION ". Updating keeps your saves, settings, mods "
                               "and disc image, and backs up your saves first.";
       case S::kWorking:
         return status + " Please don't close the game.";
@@ -600,7 +646,7 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
   }
 
   void Change(int delta) {
-    if (selected_ == kControls || selected_ >= kUpdate)
+    if (selected_ >= kUpdate || selected_ == kMods || selected_ == kControls)
       return;
     confirm_restart_ = false;
     const int count = int(Rows()[selected_].labels.size());
@@ -658,9 +704,69 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
     return false;
   }
 
+  // Exit game is held, not pressed, so a stray press or click can't close the game. Called with
+  // every frame of the rows; returns how full the bar is (0 to 1). Only a hold that starts on the
+  // row counts.
+  static constexpr float kExitSeconds = 1.5f;
+  bool Updating() const {
+    return Updater() && Updater()->state() == svr::Updater::State::kWorking;
+  }
+  float HoldToExit(bool mouse) {
+    const auto now = Clock::now();
+    const float step = std::chrono::duration<float>(now - exit_tick_).count();
+    exit_tick_ = now;
+    const bool held = mouse || last_.a || ImGui::IsKeyDown(ImGuiKey_Enter) ||
+                      ImGui::IsKeyDown(ImGuiKey_Space);
+    const bool pressed = held && !exit_was_held_;
+    exit_was_held_ = held;
+    if (selected_ == kExit && hooks_.saving && hooks_.saving())
+      saving_until_ = now + std::chrono::milliseconds(1500);
+    if (!exiting_) {
+      if (selected_ != kExit || !held || Updating())
+        exit_armed_ = false;
+      else if (pressed)
+        exit_armed_ = true;
+      // A long frame (loading) counts as a short one: the bar is always seen filling.
+      exit_held_ = exit_armed_ ? exit_held_ + std::min(step, 0.1f) : 0.0f;
+      if (exit_held_ < kExitSeconds)
+        return exit_held_ / kExitSeconds;
+      exiting_ = true;
+      exit_by_ = now + std::chrono::seconds(10);
+    }
+    // A save being written is finished first, for at most 10 s.
+    if ((now >= saving_until_ || now >= exit_by_) && hooks_.exit)
+      hooks_.exit();
+    return 1.0f;
+  }
+  void DrawExitRow(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float value_mid, bool hovered, float s) {
+    const float full = HoldToExit(hovered && ImGui::IsMouseDown(ImGuiMouseButton_Left));
+    if (full > 0.0f)
+      dl->AddRectFilled(p0, ImVec2(p0.x + (p1.x - p0.x) * full, p1.y), IM_COL32(214, 38, 38, 255),
+                        8 * s);
+    const bool sel = selected_ == kExit;
+    const char* value = "Hold to exit";
+    if (Updating())
+      value = "Wait for the update";
+    else if (exiting_)
+      value = Clock::now() < saving_until_ ? "Saving first" : "Closing";
+    else if (exit_armed_)
+      value = "Keep holding";
+    const float y = (p0.y + p1.y - ImGui::GetFontSize()) * 0.5f;
+    dl->AddText(ImVec2(p0.x + 20 * s, y),
+                sel ? IM_COL32(236, 238, 244, 255) : IM_COL32(150, 156, 172, 255), "Exit game");
+    dl->AddText(ImVec2(value_mid - ImGui::CalcTextSize(value).x * 0.5f, y),
+                sel ? IM_COL32(255, 255, 255, 255) : IM_COL32(236, 238, 244, 255), value);
+  }
+
   void HandleInput(const Pad& pad) {
+    if (exiting_)
+      return;
     if (controls_.IsOpen()) {
       controls_.Input({pad.up, pad.down, pad.left, pad.right, pad.a, pad.b, pad.x});
+      return;
+    }
+    if (mods_page_) {
+      ModsInput(pad);
       return;
     }
     const bool up = Fire(pad.up, last_.up, rep_[0]) || ImGui::IsKeyPressed(ImGuiKey_UpArrow);
@@ -690,6 +796,8 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
         UpdateAction();
       else if (selected_ == kLanguage)
         LanguageAction();
+      else if (selected_ == kMods)
+        OpenModsPage();
       else if (selected_ == kControls)
         controls_.Open();
       else
@@ -747,6 +855,10 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
   void Draw(ImGuiIO& io) {
     if (controls_.IsOpen()) {
       controls_.Draw(io, g_menu_font);
+      return;
+    }
+    if (mods_page_) {
+      DrawModsPage(io);
       return;
     }
     const float s = std::max(0.6f, io.DisplaySize.y / 1080.0f);
@@ -808,6 +920,8 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
             Close();
           else if (i == kUpdate)
             UpdateAction();
+          else if (i == kMods)
+            OpenModsPage();
           else if (i == kControls)
             controls_.Open();
           else
@@ -831,14 +945,22 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
           dl->AddText(ImVec2(p0.x + (inner - tw) * 0.5f, cy - fh * 0.5f), sel ? text : dim, label);
           continue;
         }
+        if (i == kExit) {
+          DrawExitRow(dl, p0, p1, p0.x + value_x + (inner - value_x) * 0.5f, hovered, s);
+          continue;
+        }
         dl->AddText(ImVec2(p0.x + 20 * s, cy - fh * 0.5f), sel ? text : dim, row.name);
-        if (i == kUpdate || i == kControls) {  // a button, not a choice: no arrows
-          const std::string value = i == kControls ? "Open" : UpdateValue();
+        if (i == kUpdate || i == kMods || i == kControls) {  // a button, not a choice: no arrows
+          const std::string value = i == kMods       ? ModsValue()
+                                    : i == kControls ? std::string("Open")
+                                                     : UpdateValue();
           const float vw = ImGui::CalcTextSize(value.c_str()).x;
           const float mid = p0.x + value_x + (inner - value_x) * 0.5f;
-          const bool ready = i == kUpdate && Updater() &&
-                             (Updater()->state() == svr::Updater::State::kAvailable ||
-                              Updater()->state() == svr::Updater::State::kInstalled);
+          const bool ready =
+              i == kMods ? svr::ModsPending()
+                         : i == kUpdate && Updater() &&
+                               (Updater()->state() == svr::Updater::State::kAvailable ||
+                                Updater()->state() == svr::Updater::State::kInstalled);
           dl->AddText(ImVec2(mid - vw * 0.5f, cy - fh * 0.5f),
                       ready ? accent : (sel ? IM_COL32(255, 255, 255, 255) : text), value.c_str());
           continue;
@@ -895,6 +1017,305 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
     ImGui::PopStyleVar(3);
   }
 
+  // The Mods page (mods.h): every mod with an On/Off switch, then Open mods folder, Restart now
+  // (after a change) and Back. Switching applies when the game starts.
+  static constexpr int kModsOpenFolder = -1, kModsRestart = -2, kModsBack = -3;
+  std::vector<int> ModsItems() const {
+    std::vector<int> items;
+    for (int i = 0; i < int(mods_.size()); ++i)
+      items.push_back(i);
+    if (svr::CanOpenModsFolder())
+      items.push_back(kModsOpenFolder);
+    if (svr::ModsPending())
+      items.push_back(kModsRestart);
+    items.push_back(kModsBack);
+    return items;
+  }
+  void OpenModsPage() {
+    controls_.Close();
+    mods_ = svr::Mods();
+    mods_page_ = true;
+    mods_sel_ = 0;
+    mods_restart_failed_ = false;
+    // With a restart to do (a new mod is ready, or one was switched), it opens on Restart now:
+    // the mod's own row switches it, and a player pressing A there would switch it off instead.
+    const std::vector<int> items = ModsItems();
+    if (const auto it = std::find(items.begin(), items.end(), kModsRestart); it != items.end())
+      mods_sel_ = int(it - items.begin());
+  }
+  static bool ModOn(const std::string& name) {
+    const std::vector<std::string> off = svr::ModsOff();
+    return !std::binary_search(off.begin(), off.end(), name);
+  }
+  void ToggleMod(const std::string& name) {
+    std::vector<std::string> off = svr::ModsOff();
+    if (auto it = std::lower_bound(off.begin(), off.end(), name); it != off.end() && *it == name)
+      off.erase(it);
+    else
+      off.insert(it, name);
+    // A string setting: quoted in the toml file.
+    const std::string value = svr::JoinModsOff(off);
+    rex::cvar::SetFlagByName("svr_mods_off", value);
+    Save("svr_mods_off", "\"" + value + "\"");
+  }
+  void ModsActivate(int item) {
+    if (item >= 0) {
+      ToggleMod(mods_[item].name);
+    } else if (item == kModsOpenFolder) {
+      svr::OpenModsFolder();
+    } else if (item == kModsRestart) {
+      svr::Updater* u = Updater();
+      if (u && u->Restart()) {
+        if (hooks_.quit)
+          hooks_.quit();
+      } else {
+        mods_restart_failed_ = true;
+      }
+    } else {
+      mods_page_ = false;
+    }
+  }
+  void ModsInput(const Pad& pad) {
+    const bool up = Fire(pad.up, last_.up, rep_[0]) || ImGui::IsKeyPressed(ImGuiKey_UpArrow);
+    const bool down = Fire(pad.down, last_.down, rep_[1]) || ImGui::IsKeyPressed(ImGuiKey_DownArrow);
+    const bool left = Fire(pad.left, last_.left, rep_[2]) || ImGui::IsKeyPressed(ImGuiKey_LeftArrow);
+    const bool right = Fire(pad.right, last_.right, rep_[3]) || ImGui::IsKeyPressed(ImGuiKey_RightArrow);
+    const bool accept = (pad.a && !last_.a) || ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+                        ImGui::IsKeyPressed(ImGuiKey_Space, false);
+    const bool back = (pad.b && !last_.b) || (pad.combo && !last_.combo) ||
+                      ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    const std::vector<int> items = ModsItems();
+    const int n = int(items.size());
+    mods_sel_ = std::clamp(mods_sel_, 0, n - 1);
+    if (up)
+      mods_sel_ = (mods_sel_ + n - 1) % n;
+    if (down)
+      mods_sel_ = (mods_sel_ + 1) % n;
+    const int item = items[mods_sel_];
+    if ((left || right) && item >= 0)
+      ToggleMod(mods_[item].name);
+    if (accept)
+      ModsActivate(item);
+    if (back)
+      mods_page_ = false;
+  }
+  // Bottom right, at startup, for a few seconds: the mods in use and where to see them.
+  void DrawModsNotice(ImGuiIO& io) {
+    static const auto start = Clock::now();
+    if (Clock::now() - start > std::chrono::seconds(8))
+      return;
+    const std::vector<svr::ModInfo> mods = svr::Mods();
+    int on = 0, unusable = 0;
+    for (const svr::ModInfo& m : mods) {
+      on += m.loaded ? 1 : 0;
+      unusable += !m.loaded && !m.error.empty() ? 1 : 0;
+    }
+    if (!on && !unusable)
+      return;
+    const std::string line1 =
+        std::to_string(on) + (on == 1 ? " mod on" : " mods on") +
+        (unusable ? ", " + std::to_string(unusable) + " can't be used" : std::string());
+    const std::string line2 = "F5, or Mods in Settings (F1, or Back + Start)";
+    const float s = std::max(0.6f, io.DisplaySize.y / 1080.0f);
+    ImFont* font = g_menu_font ? g_menu_font : ImGui::GetFont();
+    const float size1 = 18 * s, size2 = 13 * s, pad = 16 * s;
+    const ImVec2 t1 = font->CalcTextSizeA(size1, FLT_MAX, 0.0f, line1.c_str());
+    const ImVec2 t2 = font->CalcTextSizeA(size2, FLT_MAX, 0.0f, line2.c_str());
+    const float w = std::max(t1.x, t2.x) + pad * 2, h = t1.y + t2.y + pad * 2 + 6 * s;
+    const ImVec2 p1(io.DisplaySize.x - 24 * s, io.DisplaySize.y - 24 * s);
+    const ImVec2 p0(p1.x - w, p1.y - h);
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(p0, p1, IM_COL32(18, 21, 30, 235), 10 * s);
+    dl->AddRectFilled(p0, ImVec2(p0.x + 5 * s, p1.y), IM_COL32(214, 38, 38, 255), 3 * s);
+    dl->AddText(font, size1, ImVec2(p0.x + pad, p0.y + pad), IM_COL32(236, 238, 244, 255),
+                line1.c_str());
+    dl->AddText(font, size2, ImVec2(p0.x + pad, p0.y + pad + t1.y + 6 * s),
+                IM_COL32(178, 184, 198, 255), line2.c_str());
+  }
+  std::string ModsValue() const {
+    const std::vector<svr::ModInfo> mods = svr::Mods();
+    if (svr::ModsPending())
+      return "Restart to apply";
+    if (mods.empty())
+      return "None yet";
+    int on = 0;
+    for (const svr::ModInfo& m : mods)
+      on += m.loaded ? 1 : 0;
+    return std::to_string(on) + " on, " + std::to_string(mods.size()) + " found";
+  }
+  std::string ModsHint(int item) const {
+    if (item == kModsOpenFolder)
+      return "Opens the mods folder (next to svr2008.exe). Extract each mod into it, as a folder of "
+             "its own, then restart the game.";
+    if (item == kModsRestart)
+      return mods_restart_failed_
+                 ? "The game couldn't restart itself: close it and start it again."
+                 : "Restart the game now to apply your changes. Anything you haven't saved in the "
+                   "game is lost.";
+    if (item == kModsBack)
+      return "Back to the settings.";
+    const svr::ModInfo& m = mods_[item];
+    const bool on = ModOn(m.name);
+    if (!m.error.empty() && on)
+      return "Can't be used: " + m.error + ".";
+    if (on != m.loaded)
+      return on ? "Switched on: restart the game to use it."
+                : "Switched off: restart the game to take it out.";
+    if (!on)
+      return "Switched off.";
+    std::string hint;
+    if (m.replaced == 0)
+      hint = m.unused ? "None of its files match a file in the game: check the mod's instructions."
+                      : "Has no files the game uses.";
+    else
+      hint = m.kinds + ": replaces " + std::to_string(m.replaced) +
+             (m.replaced == 1 ? " game file." : " game files.");
+    if (m.overridden)
+      hint += " " + std::to_string(m.overridden) +
+              " of them are replaced by a mod later in the list instead.";
+    if (m.unused && m.replaced)
+      hint += " " + std::to_string(m.unused) +
+              " of its files match nothing in the game: check the mod's instructions.";
+    if (m.rejected)
+      hint += " " + std::to_string(m.rejected) +
+              " look made for a different game and were left out.";
+    if (m.own_saves)
+      hint += " It plays with saves of its own: your own saves come back when you switch it off.";
+    if (m.packages_ignored)
+      hint += " It brings saves too, but another mod's are in use.";
+    if (m.program == svr::ModInfo::Program::kBuiltIn)
+      hint += " Its change to the game's program is taken care of here.";
+    else if (m.program == svr::ModInfo::Program::kUnsupported)
+      hint += " It also changes the game's program (default.xex), which this port can't use, so "
+              "those changes are missing.";
+    return hint;
+  }
+  void DrawModsPage(ImGuiIO& io) {
+    mods_ = svr::Mods();
+    const float s = std::max(0.6f, io.DisplaySize.y / 1080.0f);
+    const ImU32 accent = IM_COL32(214, 38, 38, 255);
+    const ImU32 text = IM_COL32(236, 238, 244, 255);
+    const ImU32 dim = IM_COL32(150, 156, 172, 255);
+    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 150));
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always,
+                            ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(900 * s, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14 * s);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(30 * s, 26 * s));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(18, 21, 30, 245));
+    ImGui::PushFont(g_menu_font, 16 * s);
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
+                                        ImGuiWindowFlags_AlwaysAutoResize;
+    if (ImGui::Begin("##svr_mods_page", nullptr, kFlags)) {
+      ImDrawList* dl = ImGui::GetWindowDrawList();
+      ImGui::PushFont(g_menu_font, 30 * s);
+      ImGui::TextColored(ImColor(IM_COL32(255, 255, 255, 255)), "MODS");
+      ImGui::PopFont();
+      // In the readable font, wrapped: the pixel font ran out of the window here.
+      ImGui::PushFont(ReadableFont(), 20 * s);
+      ImGui::PushStyleColor(ImGuiCol_Text, dim);
+      ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
+      ImGui::TextWrapped("%s",
+                         mods_.empty() ? (svr::CanOpenModsFolder()
+                                              ? "No mods yet: extract them into the mods folder "
+                                                "next to svr2008.exe, then restart the game."
+                                              : "No mods yet: in Desktop Mode, extract them into "
+                                                "the mods folder next to svr2008.exe.")
+                                       : "Alphabetical order: when two mods replace the same file, "
+                                         "the later one wins.");
+      ImGui::PopTextWrapPos();
+      ImGui::PopStyleColor();
+      ImGui::PopFont();
+      ImGui::Dummy(ImVec2(0, 12 * s));
+
+      const float row_h = 40 * s;
+      const float inner = ImGui::GetContentRegionAvail().x;
+      const float value_x = 560 * s;
+      const std::vector<int> items = ModsItems();
+      const int n = int(items.size());
+      mods_sel_ = std::clamp(mods_sel_, 0, n - 1);
+      constexpr int kVisible = 12;  // rows shown at once; the list scrolls with the selection
+      const int first = std::clamp(mods_sel_ - kVisible / 2, 0, std::max(0, n - kVisible));
+      for (int r = first; r < std::min(n, first + kVisible); ++r) {
+        const int item = items[r];
+        const ImVec2 p0 = ImGui::GetCursorScreenPos();
+        const ImVec2 p1(p0.x + inner, p0.y + row_h);
+        ImGui::PushID(r);
+        ImGui::InvisibleButton("row", ImVec2(inner, row_h));
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        if (hovered && (io.MouseDelta.x != 0 || io.MouseDelta.y != 0 ||
+                        ImGui::IsMouseClicked(ImGuiMouseButton_Left)))
+          mods_sel_ = r;
+        if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+          ModsActivate(item);
+        const bool sel = r == mods_sel_;
+        if (sel) {
+          dl->AddRectFilled(p0, p1, IM_COL32(255, 255, 255, 16), 8 * s);
+          dl->AddRectFilled(p0, ImVec2(p0.x + 5 * s, p1.y), accent, 3 * s);
+        }
+        const float cy = p0.y + row_h * 0.5f;
+        const float fh = ImGui::GetFontSize();
+        if (item < 0) {
+          const char* label = item == kModsOpenFolder ? "Open mods folder"
+                              : item == kModsRestart  ? "Restart now"
+                                                      : "Back";
+          const float tw = ImGui::CalcTextSize(label).x;
+          dl->AddText(ImVec2(p0.x + (inner - tw) * 0.5f, cy - fh * 0.5f),
+                      item == kModsRestart ? accent : (sel ? text : dim), label);
+          continue;
+        }
+        const svr::ModInfo& m = mods_[item];
+        std::string name = m.name;
+        const float max_name = value_x - 40 * s;
+        while (name.size() > 4 && ImGui::CalcTextSize(name.c_str()).x > max_name)
+          name = name.substr(0, name.size() - 4) + "...";
+        dl->AddText(ImVec2(p0.x + 20 * s, cy - fh * 0.5f), sel ? text : dim, name.c_str());
+        // What it changes, after the name when there's room.
+        const float name_w = ImGui::CalcTextSize(name.c_str()).x + 16 * s;
+        const float kinds_w = ImGui::CalcTextSize(m.kinds.c_str()).x;
+        if (!m.kinds.empty() && 20 * s + name_w + kinds_w < value_x - 10 * s)
+          dl->AddText(ImVec2(p0.x + 20 * s + name_w, cy - fh * 0.5f), IM_COL32(120, 126, 142, 255),
+                      m.kinds.c_str());
+        const bool on = ModOn(m.name);
+        // A mod switched but not applied yet, or one that can't be used, shows in red.
+        const char* value = on && !m.error.empty()    ? "Can't use"
+                            : on                      ? "On"
+                                                      : "Off";
+        const float vw = ImGui::CalcTextSize(value).x;
+        const float mid = p0.x + value_x + (inner - value_x) * 0.5f;
+        dl->AddText(ImVec2(mid - vw * 0.5f, cy - fh * 0.5f),
+                    on != m.loaded ? accent : (sel ? IM_COL32(255, 255, 255, 255) : text), value);
+        const ImU32 arrow = sel ? accent : IM_COL32(90, 96, 112, 255);
+        const float ax = 9 * s, ay = 8 * s;
+        const float lx = p0.x + value_x + 10 * s, rx = p1.x - 18 * s;
+        dl->AddTriangleFilled(ImVec2(lx, cy), ImVec2(lx + ax, cy - ay), ImVec2(lx + ax, cy + ay), arrow);
+        dl->AddTriangleFilled(ImVec2(rx + ax, cy), ImVec2(rx, cy - ay), ImVec2(rx, cy + ay), arrow);
+      }
+
+      ImGui::Dummy(ImVec2(0, 10 * s));
+      ImGui::PushFont(ReadableFont(), kReadableSize * s);
+      ImGui::PushStyleColor(ImGuiCol_Text, kReadableColour);
+      ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
+      const float hint_y = ImGui::GetCursorPosY();
+      ImGui::TextWrapped("%s", ModsHint(items[mods_sel_]).c_str());
+      ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), hint_y + 4 * ImGui::GetTextLineHeightWithSpacing()));
+      ImGui::PopTextWrapPos();
+      ImGui::PopStyleColor();
+      ImGui::PopFont();
+      ImGui::PushFont(g_menu_font, 13 * s);
+      ImGui::Dummy(ImVec2(0, 6 * s));
+      ImGui::TextColored(ImColor(dim), "Up/Down choose   A or Left/Right switch   B/Esc back");
+      ImGui::PopFont();
+    }
+    ImGui::End();
+    ImGui::PopFont();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(3);
+  }
+
 #if defined(_WIN32)
   using XInputGetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
   XInputGetStateFn xinput_get_state_ = nullptr;
@@ -904,12 +1325,19 @@ class SettingsMenuDialog : public rex::ui::ImGuiDialog {
   Hooks hooks_;
   bool open_ = false, hold_ = false;
   bool confirm_update_ = false, restart_failed_ = false, notice_shown_ = false;
+  bool mods_page_ = false, mods_restart_failed_ = false;
+  int mods_sel_ = 0;
+  std::vector<svr::ModInfo> mods_;
   bool confirm_restart_ = false, language_restart_failed_ = false;
   // The language the game started in (the setting is read when the game starts).
   const int start_language_ = std::atoi(rex::cvar::GetFlagByName("user_language").c_str());
   Clock::time_point notice_until_;
   int selected_ = 0;
   int values_[kRows] = {};
+  // Exit game (HoldToExit).
+  bool exit_was_held_ = false, exit_armed_ = false, exiting_ = false;
+  float exit_held_ = 0.0f;  // seconds
+  Clock::time_point exit_tick_, saving_until_, exit_by_;
   Pad last_;
   Clock::time_point rep_[4];
   // The Controls page (keyboard_setup.h), shown in place of the rows while it's open.

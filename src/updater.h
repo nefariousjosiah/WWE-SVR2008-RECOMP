@@ -4,8 +4,8 @@
 //   - saves: before anything changes, the saves and profiles in userdata (everything except the
 //     shader cache) are copied to save_backups\<version>_<date>, and the update stops there if
 //     the copy fails or doesn't match;
-//   - kept as they are: userdata, save_backups, the settings file (<game>.toml), disc images and
-//     pipelines.bin;
+//   - kept as they are: userdata, userdata-mods, mods, save_backups, the settings file
+//     (<game>.toml), disc images and pipelines.bin;
 //   - the release zip is downloaded, its size checked, and every file unpacked and CRC-checked
 //     into the update folder before any game file is touched; each file it replaces is renamed
 //     aside first and everything is put back if a step fails;
@@ -42,6 +42,8 @@ class Updater {
     std::string current_version;  // e.g. "0.4"
     std::filesystem::path game_dir;
     std::filesystem::path user_data;
+    // The saves of mods that bring their own (mods.h: userdata-mods); backed up with user_data.
+    std::filesystem::path mod_user_data;
   };
 
   explicit Updater(Config config);

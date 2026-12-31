@@ -26,7 +26,30 @@ if (-not (Select-String -Path "$BuildD3D12\CMakeCache.txt" -Pattern "^SVR_D3D12:
 
 $Out = "$Root\dist\$Name-v$Version"
 if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
-New-Item -ItemType Directory -Force $Out, "$Out\licenses" | Out-Null
+New-Item -ItemType Directory -Force $Out, "$Out\licenses", "$Out\mods" | Out-Null
+# The mods folder (src/mods.h): its how-to. The updater never touches the folder.
+@"
+Mods for WWE SmackDown vs. Raw 2008
+===================================
+
+Extract each mod into this folder, as a folder of its own, then start the game.
+
+- Extract it fully (.rar, .zip or .7z): a mod still packed shows on the Mods page as "Can't use".
+  It doesn't matter how deep the game's folders (movies, pac, sound) are inside the mod's folder.
+- The Mods page (F5, or Mods at the top of the settings menu: F1, or Back + Start on a
+  controller) lists your mods and switches each one on or off. Switching applies after a restart.
+- A mod's files replace the game's own files with the same path or name (pac\ch\ch12.pac); the
+  disc image itself is never changed. When two mods replace the same file, the later one in
+  alphabetical order wins.
+- Mods made for the Xbox 360 often come with saves. Those play with saves of their own, in
+  userdata-mods next to userdata: the mod's saves are copied in the first time. Your own saves are
+  left as they are and come back when you switch the mod off.
+- Some mods also change the game's program (default.xex). This port can't use those changes; the
+  Mods page says when a mod has them.
+- Updates never touch this folder.
+- On the Steam Deck, switch to Desktop Mode to extract mods in (right-click the archive in the
+  file manager: Extract > Extract archive here), then go back to Game Mode.
+"@ | Set-Content "$Out\mods\PUT YOUR MODS HERE.txt" -Encoding ascii
 # Two programs (src/graphics_api.h): $Id.exe draws with Direct3D 12, and starts $Id`_vulkan.exe
 # instead under Proton (Steam Deck, Linux) or when the Graphics API setting says Vulkan.
 Copy-Item "$BuildD3D12\$Id.exe" "$Out\$Id.exe"
@@ -84,12 +107,17 @@ Settings: press F1 in game (or Back + Start on a controller) for the settings me
 from 480p up to 8K, graphics API, fullscreen or window, 60 or 30 fps, screen shape, edge blur,
 background blur, FPS counter, sound,
 language (English, Spanish, German, Italian), unlock everything, intros, controls (button prompts, keyboard and mouse keys, controllers), CPU priority. Saved in $Id.toml.
+Exit game: at the bottom of the settings menu. Hold it until the bar is full.
 Graphics: $Id.exe draws with Direct3D 12 on Windows; on Steam Deck / Linux it starts
 $($Id)_vulkan.exe (Vulkan) by itself. Settings > Graphics API switches between them.
 Saves: the userdata folder (created on first start). If something goes wrong, send game.log.
 Updates: when a new version is out, the game says so at startup; install it from the settings
-menu (Update), only if you want to. Your saves, settings and disc image are kept, and your saves
-are backed up to the save_backups folder first. Turn the check off there too.
+menu (Update), only if you want to. Your saves, settings, mods and disc image are kept, and your
+saves (the mods' own saves too) are backed up to the save_backups folder first. Turn the check off
+there too.
+Mods: extract mods into the mods folder (see the note there). Press F5 (or Mods in the settings
+menu) to switch them on or off. A mod with its own saves plays with those, in userdata-mods: your
+own saves stay as they are.
 
 Licence: this program is free software under the GNU General Public License v3.0
 (licenses/this project (GPL-3.0).txt); the other licences are in the licenses folder.
